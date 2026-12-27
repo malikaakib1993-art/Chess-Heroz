@@ -80,6 +80,7 @@ private class ChessView : View(context = AppContextHolder.context) {
     private var gameIntroAnimator: ValueAnimator? = null
     private var resultProgress = 1f
     private var resultAnimator: ValueAnimator? = null
+    private var aiTurnRunnable: Runnable? = null
     private val glyph = mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",
         'k' to "♚",'q' to "♛",'r' to "♜",'b' to "♝",'n' to "♞",'p' to "♟")
 
@@ -106,6 +107,7 @@ private class ChessView : View(context = AppContextHolder.context) {
     }
 
     override fun onDetachedFromWindow() {
+        cancelPendingAiTurn()
         moveAnimator?.cancel()
         impactAnimator?.cancel()
         avatarIntroAnimator?.cancel()
@@ -404,6 +406,7 @@ private class ChessView : View(context = AppContextHolder.context) {
         }
         buttonRects.forEach { (name,r) -> if(r.contains(e.x,e.y)) { when(name) {
             "UNDO" -> {
+                cancelPendingAiTurn()
                 if (history.size > 1) {
                     var removed = 0
                     do {
@@ -421,7 +424,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                     targets = emptyList()
                 }
             }
-            "NEW GAME" -> { pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); gameFinished=false; lastMove=null; lastCapture=false; message="YOUR MOVE  •  WHITE" }
+            "NEW GAME" -> { cancelPendingAiTurn(); pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); gameFinished=false; lastMove=null; lastCapture=false; message="YOUR MOVE  •  WHITE" }
             "HINT" -> {
                 val moves = legal(pos)
                 val best = if (moves.isNotEmpty()) chooseAi(pos) else null
@@ -439,6 +442,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                 if (rect.contains(e.x, e.y)) {
                     when (name) {
                         "REMATCH" -> {
+                            cancelPendingAiTurn()
                             pos = initial(); history.clear(); history.add(pos.copyDeep())
                             playedMoves.clear(); selected = -1; targets = emptyList()
                             gameFinished = false; lastMove = null; lastCapture = false
@@ -874,6 +878,11 @@ private class ChessView : View(context = AppContextHolder.context) {
         }
     }
 
+    private fun cancelPendingAiTurn() {
+        aiTurnRunnable?.let { removeCallbacks(it) }
+        aiTurnRunnable = null
+    }
+
     private fun completePlayerMove(move: Move) {
         playedMoves.add(uci(move))
         lastCapture = pos.board[move.to] != ' ' || (pos.board[move.from].uppercaseChar() == 'P' && move.to == pos.ep)
@@ -887,8 +896,10 @@ private class ChessView : View(context = AppContextHolder.context) {
         message = statusMessage(pos)
         playMoveSound(lastCapture, message.startsWith("CHECK"))
         invalidate()
+        cancelPendingAiTurn()
         if (!gameFinished && !pos.white && legal(pos).isNotEmpty()) {
-            postDelayed({
+            val task = Runnable {
+                aiTurnRunnable = null
                 if (!gameFinished && !pos.white && legal(pos).isNotEmpty()) {
                     val ai = chooseAi(pos)
                     playedMoves.add(uci(ai))
@@ -902,7 +913,9 @@ private class ChessView : View(context = AppContextHolder.context) {
                     playMoveSound(lastCapture, message.startsWith("CHECK"))
                     invalidate()
                 }
-            }, 350)
+            }
+            aiTurnRunnable = task
+            postDelayed(task, 350)
         }
     }
 
