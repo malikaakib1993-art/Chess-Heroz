@@ -242,11 +242,15 @@ private class ChessView : View(AppContextHolder.context) {
         speech = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 speech.language = Locale.US
-                val offlineEnglish = speech.voices?.firstOrNull {
-                    it.locale.language == "en" && !it.isNetworkConnectionRequired
-                }
-                if (offlineEnglish != null) {
-                    speech.voice = offlineEnglish
+                // A slightly brighter, quicker delivery gives opening calls an anime-style announcer feel.
+                speech.setPitch(1.18f)
+                speech.setSpeechRate(.92f)
+                val englishVoice = speech.voices
+                    ?.filter { it.locale.language == "en" && !it.isNetworkConnectionRequired }
+                    ?.maxByOrNull { it.quality }
+                    ?: speech.voices?.firstOrNull { it.locale.language == "en" }
+                if (englishVoice != null) {
+                    speech.voice = englishVoice
                     speechReady = true
                 }
             }
@@ -358,7 +362,10 @@ private class ChessView : View(AppContextHolder.context) {
                 openingPopup = name
                 openingSince = SystemClock.uptimeMillis() + 350L
             }
-            if (voiceAnnouncements && speechReady) speech.speak(name.lowercase().replaceFirstChar { it.uppercase() }, TextToSpeech.QUEUE_FLUSH, null, "opening-$name")
+            if (voiceAnnouncements && speechReady) {
+                val callout = name.lowercase().replaceFirstChar { it.uppercase() } + "!"
+                speech.speak(callout, TextToSpeech.QUEUE_FLUSH, null, "opening-$name")
+            }
         }
     }
 
