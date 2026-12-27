@@ -513,7 +513,18 @@ private class ChessView : View(AppContextHolder.context) {
                     cell * (.42f * (.92f + .08f * captureFade)), capturedPiece, captureFade
                 )
             }
-            rook?.let { art.piece(c, squareX(it.from) + (squareX(it.to) - squareX(it.from)) * t, squareY(it.to), cell * .42f, pos.board[it.to]) }
+            rook?.let { castleRook ->
+                // Let the king lead slightly, then slide the rook into its castled square.
+                // A short trailing echo and a restrained hop make both pieces read as one move.
+                val rookT = easeOut(((moveProgress - .08f) / .84f).coerceIn(0f, 1f))
+                for (ghost in 2 downTo 0) {
+                    val g = (rookT - ghost * .12f).coerceAtLeast(0f)
+                    val x = squareX(castleRook.from) + (squareX(castleRook.to) - squareX(castleRook.from)) * g
+                    val hop = kotlin.math.sin(g * Math.PI).toFloat() * cell * .12f
+                    val alpha = if (ghost == 0) 1f else .16f - ghost * .035f
+                    art.piece(c, x, squareY(castleRook.from) - hop, cell * .42f, pos.board[castleRook.to], alpha)
+                }
+            }
             val isPromotion = moving.promotion != ' '
             val promotionBlend = if (isPromotion) easeOut(((moveProgress - .68f) / .32f).coerceIn(0f, 1f)) else 0f
             for (ghost in 3 downTo 0) {
