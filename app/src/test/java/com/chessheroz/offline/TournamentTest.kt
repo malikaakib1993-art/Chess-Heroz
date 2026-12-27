@@ -35,6 +35,12 @@ class TournamentTest {
         }
     }
 
+    @Test fun cupSaveLoadAcceptsByePairings() {
+        val cup = Tournament.create(true, names.take(6), Random(3))
+        assertTrue(cup.matches.any { it.result == "BYE" })
+        assertEquals(cup.save(), Tournament.load(cup.save())?.save())
+    }
+
     @Test fun drawnCupGameSendsBlackThrough() {
         val t = Tournament.create(true, listOf("A", "B"), Random(1))
         val final = t.next!!
