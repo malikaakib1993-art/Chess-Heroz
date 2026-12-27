@@ -413,6 +413,10 @@ private class ChessView : View(AppContextHolder.context) {
         val searched = if (isThinking()) engines[idOf(pos.white)]?.info.orEmpty() else ""
         val footer = if (comment.isNotEmpty()) "“$comment”" else searched.ifEmpty { opening }
         if (footer.isNotEmpty()) art.label(c, footer, textLeft, card.top + w * .137f, w * .027f, GothicArt.MUTED, textWidth, left = true)
+        // Keep the opening visible even while the engine reports depth or a ruler speaks.
+        if (opening.isNotEmpty() && footer != opening) {
+            art.label(c, opening, textLeft, card.top + w * .166f, w * .025f, GothicArt.GOLD, textWidth, left = true, bold = true)
+        }
         if (isThinking()) for (dot in 0..2) {
             val lift = kotlin.math.sin(now / 160.0 - dot * .9).toFloat()
             bg.color = withAlpha(GothicArt.GOLD, .55f + .45f * lift)
