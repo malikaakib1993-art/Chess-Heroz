@@ -182,6 +182,16 @@ private class ChessView : View(context = AppContextHolder.context) {
         invalidate(); return true
     }
 
+    private fun statusMessage(position: Position): String {
+        val moves = legal(position)
+        if (moves.isEmpty()) {
+            if (!inCheck(position)) return "STALEMATE • DRAW"
+            return if (position.white) "CHECKMATE • CAISSA WINS" else "CHECKMATE • YOU WIN"
+        }
+        if (inCheck(position)) return if (position.white) "CHECK • YOUR KING" else "CHECK • CAISSA KING"
+        return if (position.white) "YOUR MOVE  •  WHITE" else "CAISSA • BLACK TO MOVE"
+    }
+
     private fun completePlayerMove(move: Move) {
         playedMoves.add(uci(move))
         pos = apply(pos, move)
@@ -189,7 +199,7 @@ private class ChessView : View(context = AppContextHolder.context) {
         announceOpeningIfNew()
         selected = -1
         targets = emptyList()
-        message = if (legal(pos).isEmpty()) "GAME OVER" else "CAISSA • BLACK TO MOVE"
+        message = statusMessage(pos)
         invalidate()
         if (!pos.white && legal(pos).isNotEmpty()) {
             postDelayed({
@@ -199,7 +209,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                     pos = apply(pos, ai)
                     history.add(pos.copyDeep())
                     announceOpeningIfNew()
-                    message = if (legal(pos).isEmpty()) "GAME OVER" else "YOUR MOVE  •  WHITE"
+                    message = statusMessage(pos)
                     invalidate()
                 }
             }, 350)
