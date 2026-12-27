@@ -15,7 +15,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(12, 10, 16)
         window.navigationBarColor = Color.rgb(12, 10, 16)
-        AppContextHolder.context = this\n        setContentView(ChessView())
+        AppContextHolder.context = this
+        setContentView(ChessView())
     }
 }
 
