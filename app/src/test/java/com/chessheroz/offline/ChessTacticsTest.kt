@@ -23,7 +23,7 @@ class ChessTacticsTest {
     @Test fun pinAgainstKing() =
         assertEquals("PIN", play("....k.../......../..n...../......../......../......../......../.....BK.", "f1b5"))
     @Test fun attackGeometryHandlesKnightsPawnsAndKings() {
-        val board = CharArray(64)
+        val board = CharArray(64) { ' ' }
         board[27] = 'N'
         assertEquals(true, ChessTactics.attacksFrom(board, 27, 10))
         assertEquals(true, ChessTactics.attacksFrom(board, 27, 12))
@@ -37,7 +37,7 @@ class ChessTacticsTest {
     }
 
     @Test fun slidingAttacksStopAtBlockingPieces() {
-        val board = CharArray(64)
+        val board = CharArray(64) { ' ' }
         board[56] = 'R'
         assertEquals(true, ChessTactics.attacksFrom(board, 56, 0))
         board[24] = 'P'
