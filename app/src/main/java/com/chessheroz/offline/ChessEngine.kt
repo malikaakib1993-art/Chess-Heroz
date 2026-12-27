@@ -259,7 +259,7 @@ internal class ChessEngine {
         val moves = legal(s)
         if (moves.isEmpty()) return null
         transpositionTable.clear()
-        deadline = System.nanoTime() + timeLimitMs * 1_000_000L
+        // Keep conversion bounded; callers cannot accidentally wrap the monotonic deadline.\n        val boundedMillis = timeLimitMs.coerceIn(0L, 60_000L)\n        deadline = System.nanoTime() + boundedMillis * 1_000_000L
         var bestMove = moves.first()
         val maxDepth = difficulty + 2
         for (depth in 1..maxDepth) {
