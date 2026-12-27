@@ -59,7 +59,8 @@ internal class Tournament private constructor(val cup: Boolean, val players: Lis
                 Match(round, white, black, result)
             }
             require(matches.isNotEmpty())
-            require(matches.all { it.round <= if (parts[0] == "CUP") 5 else players.size - 1 })
+            val maxRound = if (parts[0] == "CUP") 32 - Integer.numberOfLeadingZeros(players.size - 1) else players.size - 1
+            require(matches.all { it.round <= maxRound })
             Tournament(parts[0] == "CUP", players, matches.toMutableList())
         } catch (_: RuntimeException) { null }
     }
