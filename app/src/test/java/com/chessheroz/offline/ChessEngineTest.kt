@@ -83,7 +83,7 @@ class ChessEngineTest {
 
     @Test fun blackPromotionGeneratesFourChoices() {
         val s = fen("4k3/8/8/8/8/8/p7/4K3 b - - 0 1")
-        val promotions = ChessRules.legal(s).filter { it.from == 8 && it.to == 0 }
+        val promotions = ChessRules.legal(s).filter { it.from == 48 && it.to == 56 }
         assertEquals(4, promotions.size)
         assertTrue(promotions.map { it.promotion.lowercaseChar() }.toSet() == setOf('q', 'r', 'b', 'n'))
     }
