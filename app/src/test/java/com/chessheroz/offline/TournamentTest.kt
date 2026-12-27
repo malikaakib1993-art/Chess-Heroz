@@ -63,6 +63,7 @@ class TournamentTest {
             "CUP|A|1,A,A,",
             "CUP|A,A|1,A,A,",
             "CUP|A,B|0,A,B,",
+            "CUP|A,B|2,A,B,",
             "CUP|A,B|1,A,C,",
             "CUP|A,B|1,A,B,BYE",
             "CUP|A,B|1,A,A,",
