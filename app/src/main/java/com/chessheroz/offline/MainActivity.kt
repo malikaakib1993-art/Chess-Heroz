@@ -251,6 +251,15 @@ private class ChessView : View(context = AppContextHolder.context) {
             c.drawCircle(kx, ky, cell * .47f, bg)
             bg.style = Paint.Style.FILL
         }
+        // Subtle algebraic coordinates keep the board readable without competing with pieces.
+        text.typeface = Typeface.create("serif",Typeface.BOLD)
+        text.textSize = cell*.105f
+        for (index in 0..7) {
+            text.color = if (index % 2 == 0) 0xff72513b.toInt() else 0xffffe3b8.toInt()
+            c.drawText(('a'.code + index).toChar().toString(), left+(index+.5f)*cell, boardRect.bottom-cell*.045f, text)
+            text.color = if (index % 2 == 0) 0xffffe3b8.toInt() else 0xff72513b.toInt()
+            c.drawText((8-index).toString(), left+cell*.12f, boardTop+(index+.20f)*cell, text)
+        }
         bg.color=0xffffc66d.toInt(); bg.style=Paint.Style.STROKE; bg.strokeWidth=2f
         c.drawRoundRect(boardRect,5f,5f,bg); bg.style=Paint.Style.FILL
         val labels=listOf("UNDO","NEW GAME","HINT","LEVEL","HOME")
