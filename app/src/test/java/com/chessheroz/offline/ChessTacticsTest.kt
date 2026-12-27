@@ -52,6 +52,21 @@ class ChessTacticsTest {
         assertEquals(false, ChessTactics.attacksFrom(CharArray(64), 0, 64))
     }
 
+    @Test fun capturedPiecePointsMatchDisplayedMaterialValue() {
+        assertEquals(1, ChessTactics.points('P'))
+        assertEquals(3, ChessTactics.points('n'))
+        assertEquals(3, ChessTactics.points('B'))
+        assertEquals(5, ChessTactics.points('r'))
+        assertEquals(9, ChessTactics.points('Q'))
+        assertEquals(0, ChessTactics.points('k'))
+        assertEquals(0, ChessTactics.points(' '))
+    }
+
+    @Test fun positionWithoutEnemyKingDoesNotCrashTacticalAnnotation() {
+        val after = Position(CharArray(64) { ' ' }.also { it[28] = 'N' }, true, 0, -1, 0, 1)
+        assertNull(ChessTactics.name(Move(27, 28), after))
+    }
+
     @Test fun quietMoveHasNoName() =
         assertNull(play("....k.../......../......../......../......../......../....P.../....K...", "e2e4"))
 }
