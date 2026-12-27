@@ -495,8 +495,24 @@ private class ChessView : View(context = AppContextHolder.context) {
         c.drawRoundRect(cx-r*.48f,cy+r*.38f,cx+r*.48f,cy+r*.54f,r*.10f,r*.10f,bg)
         val top = cy-r*.53f
         when (piece.uppercaseChar()) {
-            'P' -> { c.drawOval(cx-r*.28f,top+r*.48f,cx+r*.28f,cy+r*.43f,bg); c.drawRoundRect(cx-r*.20f,cy-r*.03f,cx+r*.20f,cy+r*.45f,r*.12f,r*.12f,bg) }
-            'R' -> { c.drawRoundRect(cx-r*.34f,top+r*.43f,cx+r*.34f,cy+r*.45f,r*.08f,r*.08f,bg); c.drawRect(cx-r*.34f,top+r*.35f,cx-r*.17f,top+r*.52f,bg); c.drawRect(cx-r*.08f,top+r*.35f,cx+r*.08f,top+r*.52f,bg); c.drawRect(cx+r*.17f,top+r*.35f,cx+r*.34f,top+r*.52f,bg) }
+            'P' -> {
+                c.drawOval(cx-r*.28f,top+r*.48f,cx+r*.28f,cy+r*.43f,bg)
+                c.drawRoundRect(cx-r*.20f,cy-r*.03f,cx+r*.20f,cy+r*.45f,r*.12f,r*.12f,bg)
+                bg.color = edge
+                c.drawRoundRect(cx-r*.23f,cy+r*.23f,cx+r*.23f,cy+r*.29f,r*.03f,r*.03f,bg)
+                bg.color = shine
+                c.drawCircle(cx,top+r*.55f,r*.035f,bg)
+            }
+            'R' -> {
+                c.drawRoundRect(cx-r*.34f,top+r*.43f,cx+r*.34f,cy+r*.45f,r*.08f,r*.08f,bg)
+                c.drawRect(cx-r*.34f,top+r*.35f,cx-r*.17f,top+r*.52f,bg)
+                c.drawRect(cx-r*.08f,top+r*.35f,cx+r*.08f,top+r*.52f,bg)
+                c.drawRect(cx+r*.17f,top+r*.35f,cx+r*.34f,top+r*.52f,bg)
+                bg.color = edge
+                c.drawRect(cx-r*.25f,top+r*.61f,cx+r*.25f,top+r*.67f,bg)
+                bg.color = shine
+                c.drawCircle(cx,top+r*.57f,r*.045f,bg)
+            }
             'N' -> {
                 // Sculpted horse-head knight with raised ears, muzzle and flowing mane.
                 val neck = Path().apply {
@@ -538,9 +554,36 @@ private class ChessView : View(context = AppContextHolder.context) {
                 c.drawLine(cx-r*.23f,top+r*.62f,cx-r*.05f,top+r*.75f,bg)
                 bg.style = Paint.Style.FILL
             }
-            'B' -> { c.drawOval(cx-r*.28f,top+r*.32f,cx+r*.28f,cy+r*.46f,bg); c.drawLine(cx-r*.12f,top+r*.44f,cx+r*.13f,top+r*.62f,shine) }
-            'Q' -> { c.drawOval(cx-r*.34f,top+r*.40f,cx+r*.34f,cy+r*.45f,bg); for(i in -1..1) c.drawCircle(cx+i*r*.25f,top+r*(if(i==0) .31f else .42f),r*.10f,bg) }
-            'K' -> { c.drawOval(cx-r*.34f,top+r*.45f,cx+r*.34f,cy+r*.45f,bg); c.drawRect(cx-r*.055f,top+r*.13f,cx+r*.055f,top+r*.55f,bg); c.drawRect(cx-r*.22f,top+r*.28f,cx+r*.22f,top+r*.39f,bg) }
+            'B' -> {
+                c.drawOval(cx-r*.28f,top+r*.32f,cx+r*.28f,cy+r*.46f,bg)
+                c.drawLine(cx-r*.12f,top+r*.44f,cx+r*.13f,top+r*.62f,shine)
+                bg.color = edge
+                c.drawOval(cx-r*.07f,top+r*.54f,cx+r*.07f,top+r*.67f,bg)
+                bg.color = shine
+                c.drawCircle(cx,top+r*.38f,r*.045f,bg)
+            }
+            'Q' -> {
+                c.drawOval(cx-r*.34f,top+r*.40f,cx+r*.34f,cy+r*.45f,bg)
+                for (i in -1..1) {
+                    val crownX = cx+i*r*.25f
+                    val crownY = top+r*(if(i==0) .31f else .42f)
+                    c.drawCircle(crownX,crownY,r*.10f,bg)
+                    bg.color = shine
+                    c.drawCircle(crownX,crownY,r*.035f,bg)
+                    bg.color = gold
+                }
+                bg.color = edge
+                c.drawRoundRect(cx-r*.25f,top+r*.61f,cx+r*.25f,top+r*.67f,r*.03f,r*.03f,bg)
+            }
+            'K' -> {
+                c.drawOval(cx-r*.34f,top+r*.45f,cx+r*.34f,cy+r*.45f,bg)
+                c.drawRect(cx-r*.055f,top+r*.13f,cx+r*.055f,top+r*.55f,bg)
+                c.drawRect(cx-r*.22f,top+r*.28f,cx+r*.22f,top+r*.39f,bg)
+                bg.color = shine
+                c.drawCircle(cx,top+r*.18f,r*.055f,bg)
+                bg.color = edge
+                c.drawRoundRect(cx-r*.25f,top+r*.61f,cx+r*.25f,top+r*.67f,r*.03f,r*.03f,bg)
+            }
         }
         bg.color = edge
         bg.style = Paint.Style.STROKE
