@@ -1690,16 +1690,24 @@ private class ChessView : View(AppContextHolder.context) {
         val saved = preferences.getString("saved_game", "").orEmpty()
         if (saved.isEmpty()) return
         // Games saved by older versions have no seats: the player was always White.
-        val seats = preferences.getString("saved_seats", "").orEmpty().split(",")
-        if (seats.size == 5) {
+        val savedSeats = preferences.getString("saved_seats", "").orEmpty()
+        if (savedSeats.isNotEmpty()) {
+            val seats = SavedGameSeats.parse(savedSeats)
+            fun discardInvalidSave() {
+                preferences.edit().putString("saved_game", "").putString("saved_seats", "").apply()
+            }
+            if (seats == null) { discardInvalidSave(); return }
             fun known(id: String) = id == Engines.YOU || id == GothicArt.QUEEN || id == GothicArt.KING || id in installedEngines
             val match = tournament?.next
-            val inTournament = seats[4] == "true"
-            if (!known(seats[0]) || !known(seats[1]) || seats[0] == seats[1] || inTournament && (match?.white != seats[0] || match.black != seats[1])) return
-            whiteId = seats[0]
-            blackId = seats[1]
-            clock.reset(seats[2].toLongOrNull() ?: ChessClock.START, seats[3].toLongOrNull() ?: ChessClock.START)
-            tournamentMatch = if (inTournament) match else null
+            if (!known(seats.white) || !known(seats.black) ||
+                seats.inTournament && (match?.white != seats.white || match.black != seats.black)) {
+                discardInvalidSave()
+                return
+            }
+            whiteId = seats.white
+            blackId = seats.black
+            clock.reset(seats.whiteMs, seats.blackMs)
+            tournamentMatch = if (seats.inTournament) match else null
         }
         for (name in saved.split(" ")) {
             val move = ChessRules.legal(pos).firstOrNull { ChessRules.uci(it) == name }
