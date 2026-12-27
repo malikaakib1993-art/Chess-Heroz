@@ -76,6 +76,8 @@ private class ChessView : View(context = AppContextHolder.context) {
     private var impactKind = ""
     private var avatarIntroScale = 1f
     private var avatarIntroAnimator: ValueAnimator? = null
+    private var gameIntroProgress = 1f
+    private var gameIntroAnimator: ValueAnimator? = null
     private val glyph = mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",
         'k' to "♚",'q' to "♛",'r' to "♜",'b' to "♝",'n' to "♞",'p' to "♟")
 
@@ -105,6 +107,7 @@ private class ChessView : View(context = AppContextHolder.context) {
         moveAnimator?.cancel()
         impactAnimator?.cancel()
         avatarIntroAnimator?.cancel()
+        gameIntroAnimator?.cancel()
         toneGenerator?.release()
         toneGenerator = null
         if (::speech.isInitialized) {
@@ -124,6 +127,15 @@ private class ChessView : View(context = AppContextHolder.context) {
         }
     }
 
+    private fun startGameIntro() {
+        gameIntroAnimator?.cancel()
+        gameIntroProgress = 0f
+        gameIntroAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1250L
+            addUpdateListener { gameIntroProgress = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
     private fun playMoveSound(capture: Boolean, check: Boolean = false) {
         if (!soundEffects) return
         val tone = when {
@@ -293,6 +305,35 @@ private class ChessView : View(context = AppContextHolder.context) {
             }
             resultRects = buttons
         }
+        if (gameIntroProgress < 1f) {
+            val alpha = ((1f - gameIntroProgress) * 235f).toInt().coerceIn(0,235)
+            val layer = c.saveLayerAlpha(0f,0f,w,h,alpha)
+            bg.color = 0xff08060b.toInt()
+            c.drawRect(0f,0f,w,h,bg)
+            val cx = w/2f
+            val cy = h*.43f
+            val radius = w*.19f*(.82f + .18f*gameIntroProgress)
+            bg.color = 0xffffc66d.toInt()
+            bg.style = Paint.Style.STROKE
+            bg.strokeWidth = w*.006f
+            c.drawCircle(cx,cy,radius*1.45f,bg)
+            bg.style = Paint.Style.FILL
+            c.save()
+            val scale = .78f + .22f*gameIntroProgress
+            c.scale(scale,scale,cx,cy)
+            if (selectedAvatar == "NATALIA") drawNataliaEmblem(c,cx,cy,radius)
+            else drawCaissaEmblem(c,cx,cy,radius)
+            c.restore()
+            text.color = 0xffffd18a.toInt()
+            text.typeface = Typeface.create("serif",Typeface.BOLD)
+            text.textSize = w*.065f
+            c.drawText(selectedAvatar,cx,h*.68f,text)
+            text.color = 0xffd7c5a6.toInt()
+            text.typeface = Typeface.create("sans-serif",Typeface.NORMAL)
+            text.textSize = w*.028f
+            c.drawText("THE BATTLE BEGINS",cx,h*.72f,text)
+            c.restoreToCount(layer)
+        }
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -301,7 +342,7 @@ private class ChessView : View(context = AppContextHolder.context) {
             homeRects.forEach { (name, rect) ->
                 if (rect.contains(e.x, e.y)) {
                     when (name) {
-                        "PLAY NOW", "PRACTICE" -> { screen = "BOARD"; message = "YOUR MOVE  •  WHITE" }
+                        "PLAY NOW", "PRACTICE" -> { screen = "BOARD"; message = "YOUR MOVE  •  WHITE"; startGameIntro() }
                         "COLLECTION" -> screen = "COLLECTION"
                         "SETTINGS" -> screen = "SETTINGS"
                         "BACK" -> { screen = "HOME"; startAvatarIntro() }
