@@ -205,8 +205,25 @@ private class ChessView : View(AppContextHolder.context) {
         val cell = size/8f
         for (r in 0..7) for (f in 0..7) {
             val i=r*8+f; val x=left+f*cell; val y=boardTop+r*cell
-            bg.color = if ((r+f)%2==0) boardPalettes[boardTheme].first else boardPalettes[boardTheme].second
+            val lightSquare = (r+f)%2==0
+            val squareBase = if (lightSquare) boardPalettes[boardTheme].first else boardPalettes[boardTheme].second
+            val squareTop = if (lightSquare) Color.rgb(
+                (Color.red(squareBase)+22).coerceAtMost(255),
+                (Color.green(squareBase)+19).coerceAtMost(255),
+                (Color.blue(squareBase)+15).coerceAtMost(255)
+            ) else Color.rgb(
+                (Color.red(squareBase)+13).coerceAtMost(255),
+                (Color.green(squareBase)+11).coerceAtMost(255),
+                (Color.blue(squareBase)+10).coerceAtMost(255)
+            )
+            bg.shader = LinearGradient(x,y,x+cell,y+cell,squareTop,squareBase,Shader.TileMode.CLAMP)
             c.drawRect(x,y,x+cell,y+cell,bg)
+            bg.shader = null
+            bg.color = if (lightSquare) 0x16fff4dc else 0x18000000
+            bg.style = Paint.Style.STROKE
+            bg.strokeWidth = 0.7f
+            c.drawRect(x+0.35f,y+0.35f,x+cell-.35f,y+cell-.35f,bg)
+            bg.style = Paint.Style.FILL
             if (lastMove?.from == i || lastMove?.to == i) { bg.color=0x559fd27a.toInt(); c.drawRect(x,y,x+cell,y+cell,bg) }
             if (selected==i) { bg.color=0x88f5c542.toInt(); c.drawRect(x,y,x+cell,y+cell,bg) }
             if (targets.any{it.to==i}) {
@@ -282,8 +299,16 @@ private class ChessView : View(AppContextHolder.context) {
         val rects=mutableMapOf<String,RectF>()
         labels.forEachIndexed { idx,label ->
             val r=RectF(start+idx*(bw+gap),by,start+idx*(bw+gap)+bw,by+bh); rects[label]=r
-            bg.color=0xff39252a.toInt(); c.drawRoundRect(r,10f,10f,bg)
-            bg.color=0xffffbd62.toInt(); bg.style=Paint.Style.STROKE; bg.strokeWidth=2f; c.drawRoundRect(r,10f,10f,bg); bg.style=Paint.Style.FILL
+            bg.color = 0x66000000
+            c.drawRoundRect(r.left,r.top+w*.006f,r.right,r.bottom+w*.006f,10f,10f,bg)
+            bg.shader = LinearGradient(r.left,r.top,r.left,r.bottom,
+                intArrayOf(0xff60402f.toInt(),0xff302029.toInt()),null,Shader.TileMode.CLAMP)
+            c.drawRoundRect(r,10f,10f,bg)
+            bg.shader = null
+            bg.color=0xffffbd62.toInt(); bg.style=Paint.Style.STROKE; bg.strokeWidth=2f; c.drawRoundRect(r,10f,10f,bg)
+            bg.color=0x55fff0c7; bg.strokeWidth=0.8f
+            c.drawRoundRect(r.left+2f,r.top+2f,r.right-2f,r.bottom-2f,8f,8f,bg)
+            bg.style=Paint.Style.FILL
             text.color=0xffffd99a.toInt(); text.textSize=w*.027f; text.typeface=Typeface.create("sans-serif",Typeface.BOLD)
             val buttonLabel = if (label == "LEVEL") listOf("EASY","NORMAL","HARD")[difficulty] else label
             c.drawText(buttonLabel,r.centerX(),r.centerY()+w*.012f,text)
@@ -806,12 +831,21 @@ private class ChessView : View(AppContextHolder.context) {
                 val top = startY + index * (bh + gap)
                 val r = RectF((w - bw) / 2, top, (w + bw) / 2, top + bh)
                 rects[label] = r
-                bg.color = if (index == 0) 0xff593044.toInt() else 0xff2b2028.toInt()
+                bg.color = 0x99000000
+                c.drawRoundRect(r.left,r.top+h*.008f,r.right,r.bottom+h*.008f,14f,14f,bg)
+                bg.shader = LinearGradient(r.left,r.top,r.left,r.bottom,
+                    if (index == 0) intArrayOf(0xff87462f.toInt(),0xff482633.toInt(),0xff2a1b27.toInt())
+                    else intArrayOf(0xff49343b.toInt(),0xff2d222b.toInt(),0xff211922.toInt()),
+                    floatArrayOf(0f,.48f,1f),Shader.TileMode.CLAMP)
                 c.drawRoundRect(r, 14f, 14f, bg)
+                bg.shader = null
                 bg.color = gold
                 bg.style = Paint.Style.STROKE
                 bg.strokeWidth = if (index == 0) 3f else 1.5f
                 c.drawRoundRect(r, 14f, 14f, bg)
+                bg.color = 0x55fff0c7
+                bg.strokeWidth = 0.8f
+                c.drawRoundRect(r.left+3f,r.top+3f,r.right-3f,r.bottom-3f,11f,11f,bg)
                 bg.style = Paint.Style.FILL
                 text.color = cream
                 text.typeface = Typeface.create("serif", Typeface.BOLD)
