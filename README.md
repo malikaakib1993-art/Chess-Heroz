@@ -14,7 +14,7 @@ The supplied APK was inspected as a reference. It is a Unity 5.3.4p3 Android gam
 This repository is an independent implementation, not a decompiled copy of the original proprietary source.
 
 ## Current prototype status
-The current Android prototype includes a playable 8×8 board, local Caissa opponent, opening-name display with optional offline text-to-speech, move hints, undo, castling, promotion choice, check/checkmate/stalemate messages, and Easy / Normal / Hard search settings. These features are still under development and have not yet been fully compile-tested or validated against a complete chess rules test suite. The current UI and AI are not yet a faithful recreation of the original game.
+The current Android prototype includes a playable 8×8 board, local Caissa opponent, opening-name display with optional offline text-to-speech, move hints, undo, castling, promotion choice, check/checkmate/stalemate messages, insufficient-material / 75-move / fivefold-repetition draw checks, and Easy / Normal / Hard search settings. Finished games lock board input. These features are still under development and have not yet been fully compile-tested or validated against a complete chess rules test suite. The current UI and AI are not yet a faithful recreation of the original game.
 
 ## Build
 APK builds are intentionally manual while development continues. Open **Actions → Build Android APK → Run workflow** only when a test build is wanted, then download the `chess-heroz-debug-apk` artifact after a successful run.
