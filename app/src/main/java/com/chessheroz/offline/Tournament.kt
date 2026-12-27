@@ -109,3 +109,29 @@ internal class Tournament private constructor(val cup: Boolean, val players: Lis
         }.sortedWith(compareByDescending<Standing> { it.points }.thenByDescending { it.tiebreak }.thenByDescending { it.wins })
     }
 }
+
+
+/** Strict parser for persisted game seats. Empty legacy values are handled by the caller. */
+internal data class SavedGameSeats(
+    val white: String,
+    val black: String,
+    val whiteMs: Long,
+    val blackMs: Long,
+    val inTournament: Boolean
+) {
+    companion object {
+        fun parse(value: String): SavedGameSeats? {
+            val fields = value.split(",")
+            if (fields.size != 5) return null
+            val whiteMs = fields[2].toLongOrNull()?.takeIf { it >= 0L } ?: return null
+            val blackMs = fields[3].toLongOrNull()?.takeIf { it >= 0L } ?: return null
+            val inTournament = when (fields[4]) {
+                "true" -> true
+                "false" -> false
+                else -> return null
+            }
+            if (fields[0].isBlank() || fields[1].isBlank() || fields[0] == fields[1]) return null
+            return SavedGameSeats(fields[0], fields[1], whiteMs, blackMs, inTournament)
+        }
+    }
+}
