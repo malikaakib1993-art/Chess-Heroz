@@ -35,9 +35,9 @@ class ChessMoveRulesTest {
 
     @Test fun movingOrCapturingCornerRookRevokesOnlyItsRight() {
         assertEquals(14, ChessMoveRules.updateCastlingRights(15, 'R', 63, 55))
-        assertEquals(13, ChessMoveRules.updateCastlingRights(15, 'r', 7, 15))
+        assertEquals(11, ChessMoveRules.updateCastlingRights(15, 'r', 7, 15))
         assertEquals(7, ChessMoveRules.updateCastlingRights(15, 'q', 10, 0))
-        assertEquals(11, ChessMoveRules.updateCastlingRights(15, 'q', 56, 48))
+        assertEquals(13, ChessMoveRules.updateCastlingRights(15, 'q', 56, 48))
     }
 
     @Test fun whiteKingSideCastlingRequiresRightRookAndEmptyPath() {
