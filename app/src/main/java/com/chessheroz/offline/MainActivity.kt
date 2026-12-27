@@ -991,11 +991,21 @@ private class ChessView : View(AppContextHolder.context) {
         homeRects = rects
     }
 
+    private fun effectiveEnPassantSquare(position: Position): Int {
+        if (position.ep < 0) return -1
+        val hasLegalCapture = pseudo(position).any { move ->
+            position.board[move.from].lowercaseChar() == 'p' &&
+                move.to == position.ep &&
+                !inCheck(apply(position, move), position.white)
+        }
+        return ChessPositionKeys.effectiveEnPassantSquare(position.ep, hasLegalCapture)
+    }
+
     private fun positionKey(position: Position): String =
-        ChessPositionKeys.repetition(position.board.concatToString(), position.white, position.castle, position.ep)
+        ChessPositionKeys.repetition(position.board.concatToString(), position.white, position.castle, effectiveEnPassantSquare(position))
 
     private fun searchCacheKey(position: Position): String =
-        ChessPositionKeys.search(position.board.concatToString(), position.white, position.castle, position.ep, position.half)
+        ChessPositionKeys.search(position.board.concatToString(), position.white, position.castle, effectiveEnPassantSquare(position), position.half)
 
     private fun insufficientMaterial(position: Position): Boolean =
         ChessDrawRules.insufficientMaterial(position.board)
