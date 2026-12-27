@@ -138,7 +138,21 @@ private class ChessView : View(context = AppContextHolder.context) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if(e.action!=MotionEvent.ACTION_UP) return true
         buttonRects.forEach { (name,r) -> if(r.contains(e.x,e.y)) { when(name) {
-            "UNDO" -> { if(history.size>1) { history.removeAt(history.lastIndex); if(playedMoves.isNotEmpty()) playedMoves.removeAt(playedMoves.lastIndex); pos=history.last().copyDeep(); announcedOpening=openingName(); message=if(pos.white)"YOUR MOVE  •  WHITE" else "CAISSA THINKS"; selected=-1; targets= emptyList() } }
+            "UNDO" -> {
+                if (history.size > 1) {
+                    var removed = 0
+                    do {
+                        history.removeAt(history.lastIndex)
+                        removed++
+                    } while (history.size > 1 && !history.last().white)
+                    repeat(removed) { if (playedMoves.isNotEmpty()) playedMoves.removeAt(playedMoves.lastIndex) }
+                    pos = history.last().copyDeep()
+                    announcedOpening = openingName()
+                    message = "YOUR MOVE  •  WHITE"
+                    selected = -1
+                    targets = emptyList()
+                }
+            }
             "NEW GAME" -> { pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); message="YOUR MOVE  •  WHITE" }
             "HINT" -> { val moves=legal(pos); val best=moves.maxByOrNull{scoreMove(pos,it)}; if(best!=null){selected=best.from;targets=moves.filter{it.from==best.from};message="GOLDEN PATH • TRY A HIGHLIGHTED SQUARE"} }
         }; invalidate(); return true } }
