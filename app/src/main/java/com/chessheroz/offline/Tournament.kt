@@ -74,8 +74,17 @@ internal class Tournament private constructor(val cup: Boolean, val players: Lis
             } else {
                 val byRound = matches.groupBy { it.round }
                 require(byRound.keys.minOrNull() == 1)
+                val firstRoundParticipants = byRound.getValue(1).flatMap {
+                    if (it.result == "BYE") listOf(it.white) else listOf(it.white, it.black)
+                }.toSet()
+                require(firstRoundParticipants == players.toSet())
                 require(byRound.keys.sorted().zipWithNext().all { (previous, next) ->
-                    next == previous + 1 && byRound.getValue(previous).all { it.played }
+                    val previousMatches = byRound.getValue(previous)
+                    val actualNext = byRound.getValue(next).flatMap {
+                        if (it.result == "BYE") listOf(it.white) else listOf(it.white, it.black)
+                    }.toSet()
+                    val expectedNext = previousMatches.map { it.advances() }.toSet()
+                    next == previous + 1 && previousMatches.all { it.played } && actualNext == expectedNext
                 })
             }
             val maxRound = if (parts[0] == "CUP") 32 - Integer.numberOfLeadingZeros(players.size - 1) else players.size - 1
