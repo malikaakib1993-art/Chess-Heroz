@@ -715,12 +715,50 @@ private class ChessView : View(context = AppContextHolder.context) {
         text.color = gold
         text.textSize = w * 0.105f
         c.drawText("CHESS HEROZ", w / 2, h * 0.13f, text)
+        if (screen == "HOME") {
+            bg.color = 0x99b85d38.toInt()
+            c.drawRoundRect(w*.30f,h*.145f,w*.70f,h*.148f,w*.01f,w*.01f,bg)
+        }
         text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         text.color = muted
         text.textSize = w * 0.032f
         c.drawText("THE KINGDOM AWAITS", w / 2, h * 0.17f, text)
 
         if (screen == "HOME") {
+            // Warm ember halo and restrained side-flame accents evoke the
+            // original dark fantasy home screen without using copied artwork.
+            bg.shader = RadialGradient(
+                w / 2f, h * .275f, w * .43f,
+                intArrayOf(0x553f1820, 0x332b1018, 0x000c0a10),
+                floatArrayOf(0f, .58f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            c.drawCircle(w / 2f, h * .275f, w * .43f, bg)
+            bg.shader = null
+            bg.style = Paint.Style.STROKE
+            bg.strokeCap = Paint.Cap.ROUND
+            bg.strokeWidth = w * .004f
+            bg.color = 0x66e66b35
+            val flameLeft = Path().apply {
+                moveTo(w*.13f,h*.34f)
+                cubicTo(w*.08f,h*.29f,w*.16f,h*.25f,w*.12f,h*.21f)
+                moveTo(w*.19f,h*.37f)
+                cubicTo(w*.14f,h*.31f,w*.22f,h*.29f,w*.18f,h*.24f)
+            }
+            val flameRight = Path().apply {
+                moveTo(w*.87f,h*.34f)
+                cubicTo(w*.92f,h*.29f,w*.84f,h*.25f,w*.88f,h*.21f)
+                moveTo(w*.81f,h*.37f)
+                cubicTo(w*.86f,h*.31f,w*.78f,h*.29f,w*.82f,h*.24f)
+            }
+            c.drawPath(flameLeft,bg)
+            c.drawPath(flameRight,bg)
+            bg.style = Paint.Style.FILL
+            bg.color = 0x99ffc66d
+            c.drawCircle(w*.12f,h*.31f,w*.006f,bg)
+            c.drawCircle(w*.87f,h*.28f,w*.005f,bg)
+            c.drawCircle(w*.19f,h*.22f,w*.004f,bg)
+
             c.save()
             c.scale(avatarIntroScale, avatarIntroScale, w / 2, h * 0.245f)
             drawSelectedCharacter(c, w / 2, h * 0.245f, w * 0.095f)
