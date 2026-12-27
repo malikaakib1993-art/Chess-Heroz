@@ -1569,7 +1569,9 @@ private class ChessView : View(AppContextHolder.context) {
                     activeSearch = null
                     // Only thinking costs time, not loading a program or drawing the screen.
                     if (who == idOf(position.white) && clock.running) {
-                        clock.settle(position.white, left - used * speed)
+                        val multiplier = speed.toLong().coerceAtLeast(1L)
+                        val remaining = if (used >= left / multiplier) 0L else left - used * multiplier
+                        clock.settle(position.white, remaining)
                         if (move != null && clock.left(position.white, 0L) <= 0L) { flagFell(position.white); return@post }
                     }
                     if (move != null) onMove(move) else if (Engines.find(who) != null) engineFailed(who)
