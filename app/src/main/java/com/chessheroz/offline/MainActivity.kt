@@ -32,7 +32,7 @@ private data class Position(
     fun copyDeep() = copy(board = board.copyOf())
 }
 
-private class ChessView : View(context = AppContextHolder.context) {
+private class ChessView : View(AppContextHolder.context) {
     companion object { private val LIGHT = Color.rgb(229,207,170); private val DARK = Color.rgb(101,70,56) }
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -462,8 +462,8 @@ private class ChessView : View(context = AppContextHolder.context) {
             return true
         }
         if(!boardRect.contains(e.x,e.y) || !pos.white) return true
-        val f=((e.x-boardRect.left)/(boardRect.width/8)).toInt().coerceIn(0,7)
-        val r=((e.y-boardRect.top)/(boardRect.height/8)).toInt().coerceIn(0,7)
+        val f=((e.x-boardRect.left)/(boardRect.width()/8)).toInt().coerceIn(0,7)
+        val r=((e.y-boardRect.top)/(boardRect.height()/8)).toInt().coerceIn(0,7)
         val sq=r*8+f; val p=pos.board[sq]
         if(selected<0) { if(p!=' '&&p.isUpperCase()){selected=sq;targets=legal(pos).filter{it.from==sq}} }
         else {
@@ -561,7 +561,8 @@ private class ChessView : View(context = AppContextHolder.context) {
             }
             'B' -> {
                 c.drawOval(cx-r*.28f,top+r*.32f,cx+r*.28f,cy+r*.46f,bg)
-                c.drawLine(cx-r*.12f,top+r*.44f,cx+r*.13f,top+r*.62f,shine)
+                bg.color = shine
+                c.drawLine(cx-r*.12f,top+r*.44f,cx+r*.13f,top+r*.62f,bg)
                 bg.color = edge
                 c.drawOval(cx-r*.07f,top+r*.54f,cx+r*.07f,top+r*.67f,bg)
                 bg.color = shine
