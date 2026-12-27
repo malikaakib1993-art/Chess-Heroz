@@ -8,6 +8,8 @@ import android.graphics.*
 import android.view.MotionEvent
 import android.view.View
 import android.speech.tts.TextToSpeech
+import android.media.AudioManager
+import android.media.ToneGenerator
 import java.util.Locale
 import kotlin.math.min
 import kotlin.random.Random
@@ -52,6 +54,8 @@ private class ChessView : View(context = AppContextHolder.context) {
     private var homeRects = emptyMap<String, RectF>()
     private var boardTheme = 0
     private var voiceAnnouncements = true
+    private var soundEffects = true
+    private var toneGenerator: ToneGenerator? = null
     private var collectionTab = "BOARDS"
     private var selectedAvatar = "CAISSA"
     private val boardPalettes = listOf(
@@ -79,6 +83,8 @@ private class ChessView : View(context = AppContextHolder.context) {
         boardTheme = preferences.getInt("board_theme", 0).coerceIn(0, boardPalettes.lastIndex)
         difficulty = preferences.getInt("difficulty", 1).coerceIn(0, 2)
         voiceAnnouncements = preferences.getBoolean("voice_announcements", true)
+        soundEffects = preferences.getBoolean("sound_effects", true)
+        toneGenerator = try { ToneGenerator(AudioManager.STREAM_MUSIC, 55) } catch (_: Exception) { null }
         selectedAvatar = preferences.getString("selected_avatar", "CAISSA") ?: "CAISSA"
         history.add(pos.copyDeep())
         speech = TextToSpeech(context) { status ->
@@ -99,6 +105,8 @@ private class ChessView : View(context = AppContextHolder.context) {
         moveAnimator?.cancel()
         impactAnimator?.cancel()
         avatarIntroAnimator?.cancel()
+        toneGenerator?.release()
+        toneGenerator = null
         if (::speech.isInitialized) {
             speech.stop()
             speech.shutdown()
@@ -116,11 +124,22 @@ private class ChessView : View(context = AppContextHolder.context) {
         }
     }
 
+    private fun playMoveSound(capture: Boolean, check: Boolean = false) {
+        if (!soundEffects) return
+        val tone = when {
+            check -> ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD
+            capture -> ToneGenerator.TONE_PROP_ACK
+            else -> ToneGenerator.TONE_PROP_BEEP
+        }
+        try { toneGenerator?.startTone(tone, if (capture || check) 150 else 65) } catch (_: Exception) { }
+    }
+
     private fun savePreferences() {
         preferences.edit()
             .putInt("board_theme", boardTheme)
             .putInt("difficulty", difficulty)
             .putBoolean("voice_announcements", voiceAnnouncements)
+            .putBoolean("sound_effects", soundEffects)
             .putString("selected_avatar", selectedAvatar)
             .apply()
     }
@@ -293,6 +312,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                         "BOARD THEME" -> { boardTheme = (boardTheme + 1) % boardPalettes.size; savePreferences() }
                         "DIFFICULTY" -> { difficulty = (difficulty + 1) % 3; savePreferences() }
                         "VOICE" -> { voiceAnnouncements = !voiceAnnouncements; savePreferences() }
+                        "SOUND" -> { soundEffects = !soundEffects; savePreferences(); playMoveSound(false) }
                     }
                     invalidate()
                     return true
@@ -660,6 +680,7 @@ private class ChessView : View(context = AppContextHolder.context) {
             val options = listOf(
                 "DIFFICULTY" to "CAISSA LEVEL  •  ${listOf("EASY","NORMAL","HARD")[difficulty]}",
                 "VOICE" to "OPENING VOICE  •  ${if (voiceAnnouncements) "ON" else "OFF"}",
+                "SOUND" to "GAME SOUND  •  ${if (soundEffects) "ON" else "OFF"}",
                 "BACK" to "BACK TO HOME"
             )
             options.forEachIndexed { index, pair ->
@@ -778,6 +799,7 @@ private class ChessView : View(context = AppContextHolder.context) {
         selected = -1
         targets = emptyList()
         message = statusMessage(pos)
+        playMoveSound(lastCapture, message.startsWith("CHECK"))
         invalidate()
         if (!gameFinished && !pos.white && legal(pos).isNotEmpty()) {
             postDelayed({
@@ -791,6 +813,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                     history.add(pos.copyDeep())
                     announceOpeningIfNew()
                     message = statusMessage(pos)
+                    playMoveSound(lastCapture, message.startsWith("CHECK"))
                     invalidate()
                 }
             }, 350)
