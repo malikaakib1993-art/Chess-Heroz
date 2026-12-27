@@ -28,9 +28,14 @@ internal class Sounds(private val context: Context) {
     }
 
     /** Switches the loop; 0 is silence. Safe to call on every frame. */
-    fun music(id: Int) {
+    fun music(id: Int, gain: Float = .45f) {
         val wanted = if (musicOn && visible) id else 0
-        if (wanted == track) return
+        val level = gain.coerceIn(0f, .8f)
+        if (wanted == track) {
+            // Raise or lower the same continuous bed as match tension changes.
+            try { player?.setVolume(level, level) } catch (_: Exception) { }
+            return
+        }
         track = wanted
         stopPlayer()
         if (wanted == 0) return
@@ -38,7 +43,7 @@ internal class Sounds(private val context: Context) {
         val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         if (manager?.isMusicActive == true) return
         player = try {
-            MediaPlayer.create(context, wanted)?.apply { isLooping = true; setVolume(.45f, .45f); start() }
+            MediaPlayer.create(context, wanted)?.apply { isLooping = true; setVolume(level, level); start() }
         } catch (_: Exception) { null }
     }
 
