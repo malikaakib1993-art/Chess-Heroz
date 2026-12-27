@@ -74,6 +74,22 @@ class TournamentTest {
         invalid.forEach { assertNull("Should reject: $it", Tournament.load(it)) }
     }
 
+    @Test fun savedGameSeatsRejectMalformedTimesAndFlags() {
+        assertEquals(
+            SavedGameSeats("YOU", "QUEEN", 120_000L, 90_000L, true),
+            SavedGameSeats.parse("YOU,QUEEN,120000,90000,true")
+        )
+        listOf(
+            "YOU,QUEEN,abc,90000,true",
+            "YOU,QUEEN,-1,90000,true",
+            "YOU,QUEEN,120000,-1,false",
+            "YOU,QUEEN,120000,90000,yes",
+            "YOU,QUEEN,120000,90000",
+            "YOU,YOU,120000,90000,false",
+            ",QUEEN,120000,90000,false"
+        ).forEach { assertNull("Should reject: $it", SavedGameSeats.parse(it)) }
+    }
+
     @Test(expected = IllegalArgumentException::class) fun createRejectsPlayerNamesWithSaveDelimiters() {
         Tournament.create(true, listOf("A,ONE", "B"))
     }
