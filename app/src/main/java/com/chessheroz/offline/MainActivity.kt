@@ -675,7 +675,7 @@ private class ChessView : View(context = AppContextHolder.context) {
         impactMove = move
         impactKind = when {
             lastCapture -> "CAPTURE"
-            piece.lowercaseChar() == 'p' && move.promotion != ' ' -> "PROMOTION"
+            move.promotion != ' ' -> "PROMOTION"
             piece.lowercaseChar() == 'k' && kotlin.math.abs(move.to - move.from) == 2 -> "CASTLE"
             else -> ""
         }
