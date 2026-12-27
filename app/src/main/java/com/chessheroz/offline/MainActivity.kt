@@ -991,13 +991,11 @@ private class ChessView : View(AppContextHolder.context) {
         homeRects = rects
     }
 
-    // FIDE repetition identity excludes move counters; only board, side, rights and en-passant matter.
     private fun positionKey(position: Position): String =
-        position.board.concatToString() + "|" + position.white + "|" + position.castle + "|" + position.ep
+        ChessPositionKeys.repetition(position.board.concatToString(), position.white, position.castle, position.ep)
 
-    // Search cache additionally includes the half-move clock because 50/75-move draw state differs.
     private fun searchCacheKey(position: Position): String =
-        positionKey(position) + "|" + position.half
+        ChessPositionKeys.search(position.board.concatToString(), position.white, position.castle, position.ep, position.half)
 
     private fun insufficientMaterial(position: Position): Boolean =
         ChessDrawRules.insufficientMaterial(position.board)
