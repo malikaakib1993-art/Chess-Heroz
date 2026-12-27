@@ -18,11 +18,9 @@ internal object ChessDrawRules {
         // King versus a lone bishop or knight cannot produce checkmate.
         if (pieces.size == 1 && pieces[0].lowercaseChar() in listOf('b', 'n')) return true
 
-        // Two knights belonging to one side cannot checkmate a lone king.
-        if (pieces.size == 2 && pieces.all { it.lowercaseChar() == 'n' }) {
-            val knightSides = occupied.map { if (board[it].isUpperCase()) 1 else -1 }.toSet()
-            if (knightSides.size == 1) return true
-        }
+        // Two knights can deliver checkmate if the defending side cooperates.
+        // They cannot force mate, but the position is not dead under FIDE's rule.
+        // Therefore K+NN vs K must not be auto-declared an insufficient-material draw.
 
         // Bishop-only endings are dead when every bishop is confined to
         // the same square colour.
