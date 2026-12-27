@@ -991,8 +991,13 @@ private class ChessView : View(AppContextHolder.context) {
         homeRects = rects
     }
 
+    // FIDE repetition identity excludes move counters; only board, side, rights and en-passant matter.
     private fun positionKey(position: Position): String =
-        position.board.concatToString() + "|" + position.white + "|" + position.castle + "|" + position.ep + "|" + position.half
+        position.board.concatToString() + "|" + position.white + "|" + position.castle + "|" + position.ep
+
+    // Search cache additionally includes the half-move clock because 50/75-move draw state differs.
+    private fun searchCacheKey(position: Position): String =
+        positionKey(position) + "|" + position.half
 
     private fun insufficientMaterial(position: Position): Boolean =
         ChessDrawRules.insufficientMaterial(position.board)
@@ -1279,7 +1284,7 @@ private class ChessView : View(AppContextHolder.context) {
 
     private fun search(s: Position, depth: Int, alphaStart: Int, beta: Int): Int {
         if (depth <= 0) return quiescence(s, alphaStart, beta, 5)
-        val key = positionKey(s)
+        val key = searchCacheKey(s)
         val cached = transpositionTable[key]
         var alpha = alphaStart
         if (cached != null && cached.depth >= depth) {
