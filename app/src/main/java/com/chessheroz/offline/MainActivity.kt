@@ -276,15 +276,15 @@ private class ChessView : View(AppContextHolder.context) {
         }
         bg.color=0xffffc66d.toInt(); bg.style=Paint.Style.STROKE; bg.strokeWidth=2f
         c.drawRoundRect(boardRect,5f,5f,bg); bg.style=Paint.Style.FILL
-        val labels=listOf("UNDO","NEW GAME","HINT","LEVEL","HOME")
-        val bw=w*.18f; val gap=w*.012f; val total=bw*5+gap*4; val start=(w-total)/2
+        val labels=listOf("UNDO","NEW GAME","HINT","LEVEL","CLAIM","HOME")
+        val bw=w*.15f; val gap=w*.01f; val total=bw*6+gap*5; val start=(w-total)/2
         val by=boardRect.bottom+w*.065f; val bh=w*.12f
         val rects=mutableMapOf<String,RectF>()
         labels.forEachIndexed { idx,label ->
             val r=RectF(start+idx*(bw+gap),by,start+idx*(bw+gap)+bw,by+bh); rects[label]=r
             bg.color=0xff39252a.toInt(); c.drawRoundRect(r,10f,10f,bg)
             bg.color=0xffffbd62.toInt(); bg.style=Paint.Style.STROKE; bg.strokeWidth=2f; c.drawRoundRect(r,10f,10f,bg); bg.style=Paint.Style.FILL
-            text.color=0xffffd99a.toInt(); text.textSize=w*.032f; text.typeface=Typeface.create("sans-serif",Typeface.BOLD)
+            text.color=0xffffd99a.toInt(); text.textSize=w*.027f; text.typeface=Typeface.create("sans-serif",Typeface.BOLD)
             val buttonLabel = if (label == "LEVEL") listOf("EASY","NORMAL","HARD")[difficulty] else label
             c.drawText(buttonLabel,r.centerX(),r.centerY()+w*.012f,text)
         }
@@ -437,6 +437,18 @@ private class ChessView : View(AppContextHolder.context) {
                 }
             }
             "LEVEL" -> { difficulty = (difficulty + 1) % 3; savePreferences(); message = "$selectedAvatar • " + listOf("EASY","NORMAL","HARD")[difficulty] }
+            "CLAIM" -> {
+                val occurrences = history.count { positionKey(it) == positionKey(pos) }
+                val threefold = ChessDrawRules.isThreefoldClaimable(occurrences)
+                val fiftyMove = ChessDrawRules.isFiftyMoveClaimable(pos.half)
+                if (threefold || fiftyMove) {
+                    gameFinished = true
+                    message = if (threefold) "DRAW CLAIMED • THREEFOLD REPETITION" else "DRAW CLAIMED • 50-MOVE RULE"
+                    startResultAnimation()
+                } else {
+                    message = "DRAW NOT AVAILABLE • NEED 3 REPETITIONS OR 50 MOVES"
+                }
+            }
             "HOME" -> { screen = "HOME"; selected = -1; targets = emptyList(); startAvatarIntro() }
         }; invalidate(); return true } }
         if (gameFinished) {
