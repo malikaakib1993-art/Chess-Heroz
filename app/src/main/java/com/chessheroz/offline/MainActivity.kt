@@ -70,6 +70,8 @@ private class ChessView : View(context = AppContextHolder.context) {
     private var impactAnimator: ValueAnimator? = null
     private var impactMove: Move? = null
     private var impactKind = ""
+    private var avatarIntroScale = 1f
+    private var avatarIntroAnimator: ValueAnimator? = null
     private val glyph = mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",
         'k' to "♚",'q' to "♛",'r' to "♜",'b' to "♝",'n' to "♞",'p' to "♟")
 
@@ -96,11 +98,22 @@ private class ChessView : View(context = AppContextHolder.context) {
     override fun onDetachedFromWindow() {
         moveAnimator?.cancel()
         impactAnimator?.cancel()
+        avatarIntroAnimator?.cancel()
         if (::speech.isInitialized) {
             speech.stop()
             speech.shutdown()
         }
         super.onDetachedFromWindow()
+    }
+
+    private fun startAvatarIntro() {
+        avatarIntroAnimator?.cancel()
+        avatarIntroScale = .72f
+        avatarIntroAnimator = ValueAnimator.ofFloat(.72f, 1f).apply {
+            duration = 520L
+            addUpdateListener { avatarIntroScale = it.animatedValue as Float; invalidate() }
+            start()
+        }
     }
 
     private fun savePreferences() {
@@ -272,11 +285,11 @@ private class ChessView : View(context = AppContextHolder.context) {
                         "PLAY NOW", "PRACTICE" -> { screen = "BOARD"; message = "YOUR MOVE  •  WHITE" }
                         "COLLECTION" -> screen = "COLLECTION"
                         "SETTINGS" -> screen = "SETTINGS"
-                        "BACK" -> screen = "HOME"
+                        "BACK" -> { screen = "HOME"; startAvatarIntro() }
                         "TAB_BOARDS" -> collectionTab = "BOARDS"
                         "TAB_AVATARS" -> collectionTab = "AVATARS"
-                        "AVATAR_CAISSA" -> { selectedAvatar = "CAISSA"; savePreferences() }
-                        "AVATAR_NATALIA" -> { selectedAvatar = "NATALIA"; savePreferences() }
+                        "AVATAR_CAISSA" -> { selectedAvatar = "CAISSA"; savePreferences(); startAvatarIntro() }
+                        "AVATAR_NATALIA" -> { selectedAvatar = "NATALIA"; savePreferences(); startAvatarIntro() }
                         "BOARD THEME" -> { boardTheme = (boardTheme + 1) % boardPalettes.size; savePreferences() }
                         "DIFFICULTY" -> { difficulty = (difficulty + 1) % 3; savePreferences() }
                         "VOICE" -> { voiceAnnouncements = !voiceAnnouncements; savePreferences() }
@@ -317,7 +330,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                 }
             }
             "LEVEL" -> { difficulty = (difficulty + 1) % 3; savePreferences(); message = "CAISSA • " + listOf("EASY","NORMAL","HARD")[difficulty] }
-            "HOME" -> { screen = "HOME"; selected = -1; targets = emptyList() }
+            "HOME" -> { screen = "HOME"; selected = -1; targets = emptyList(); startAvatarIntro() }
         }; invalidate(); return true } }
         if (gameFinished) {
             resultRects.forEach { (name, rect) ->
@@ -519,7 +532,10 @@ private class ChessView : View(context = AppContextHolder.context) {
         c.drawText("THE KINGDOM AWAITS", w / 2, h * 0.17f, text)
 
         if (screen == "HOME") {
+            c.save()
+            c.scale(avatarIntroScale, avatarIntroScale, w / 2, h * 0.245f)
             drawSelectedCharacter(c, w / 2, h * 0.245f, w * 0.095f)
+            c.restore()
             text.typeface = Typeface.create("serif", Typeface.BOLD)
             text.color = cream
             text.textSize = w * 0.075f
