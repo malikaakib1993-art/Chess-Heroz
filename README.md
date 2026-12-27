@@ -25,4 +25,5 @@ Do not redistribute proprietary assets extracted from the original APK unless yo
 
 ## Visual design
 The look is an original moonlit-kingdom theme drawn entirely in code (`NightArt.kt`), with a small particle system in `Effects.kt`. No artwork from any other game is included. The display title is the `TITLE` constant in `MainActivity.kt`; the guardians are the owl LYRA and the stag ORION.
+Move effects: opening-name popup, check and checkmate bands, tactic names (`ChessTactics.kt`: fork, pin, discovered and double check), recapture blades, floating points, guardian comments, a lit hint path, an animated promotion picker and a grand victory. A short title sequence plays at launch and can be skipped with a tap.
 Animated parts: aurora, stars and fireflies on the menus, a moon-shaped match intro, hopping pieces with trails, capture shards with board shake, castling and promotion effects, a pulsing check warning, and victory or defeat screens. The board stops redrawing when nothing moves.

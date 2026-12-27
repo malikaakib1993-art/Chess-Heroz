@@ -2,7 +2,6 @@ package com.chessheroz.offline
 
 import android.animation.ValueAnimator
 import android.app.Activity
-import android.app.AlertDialog
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -55,8 +54,13 @@ class MainActivity : Activity() {
 }
 
 
+/** Wide band shown across the board for checks and tactics. */
+private class Banner(val title: String, val note: String, val color: Int, var since: Long = 0L)
+/** Short text that floats up from a square. */
+private class Floating(val value: String, val square: Int, val color: Int, val since: Long)
+
 private class ChessView : View(AppContextHolder.context) {
-    companion object { private const val TITLE = "OBSIDIAN GAMBIT" }
+    companion object { private const val TITLE = "OBSIDIAN GAMBIT"; private const val SPLASH_TIME = 3000L; private const val BANNER_TIME = 1150L; private const val POPUP_TIME = 2000L }
     private val art = NightArt()
     private val fx = Effects()
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -74,7 +78,7 @@ private class ChessView : View(AppContextHolder.context) {
     private var gameFinished = false
     private var lastMove: Move? = null
     private var lastCapture = false
-    private var screen = "HOME"
+    private var screen = "SPLASH"
     private var homeRects = emptyMap<String, RectF>()
     private var boardTheme = 0
     private var voiceAnnouncements = true
@@ -102,6 +106,22 @@ private class ChessView : View(AppContextHolder.context) {
     private var shakePower = 0f
     private var selectedAt = 0L
     private var shownScreen = ""
+    private var banner: Banner? = null
+    private var pendingBanner: Banner? = null
+    private val floating = ArrayList<Floating>()
+    private var recapture = false
+    private var slashSquare = -1
+    private var slashSince = -10_000L
+    private var openingPopup = ""
+    private var openingSince = -10_000L
+    private var typedMessage = ""
+    private var typedSince = 0L
+    private var comment = ""
+    private var hintMove: Move? = null
+    private var promotionMove: Move? = null
+    private var promotionSince = 0L
+    private var promotionRects = emptyMap<String, RectF>()
+    private var introSince = -10_000L
     private var screenSince = 0L
     private var resultSince = 0L
     private var lastShower = 0L
@@ -176,6 +196,8 @@ private class ChessView : View(AppContextHolder.context) {
     private fun startGameIntro() {
         gameIntroAnimator?.cancel()
         gameIntroProgress = 0f
+        introSince = SystemClock.uptimeMillis()
+        comment = "May the moon judge us fairly."
         gameIntroAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1700L
             addUpdateListener { gameIntroProgress = it.animatedValue as Float; invalidate() }
@@ -185,12 +207,12 @@ private class ChessView : View(AppContextHolder.context) {
     private fun startResultAnimation() {
         resultAnimator?.cancel()
         // Let the final move and its capture effect finish before the panel appears.
-        resultSince = SystemClock.uptimeMillis() + 1000L
+        resultSince = SystemClock.uptimeMillis() + 1600L
         lastShower = 0L
         resultProgress = 0f
         resultAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 900L
-            startDelay = 1000L
+            startDelay = 1600L
             addUpdateListener { resultProgress = it.animatedValue as Float; invalidate() }
             start()
         }
@@ -219,6 +241,8 @@ private class ChessView : View(AppContextHolder.context) {
         val name = openingName()
         if (name.isNotEmpty() && name != announcedOpening) {
             announcedOpening = name
+            openingPopup = name
+            openingSince = SystemClock.uptimeMillis() + 350L
             if (voiceAnnouncements && speechReady) speech.speak(name.lowercase().replaceFirstChar { it.uppercase() }, TextToSpeech.QUEUE_FLUSH, null, "opening-$name")
         }
     }
@@ -229,7 +253,8 @@ private class ChessView : View(AppContextHolder.context) {
         if (w <= 0f || h <= 0f) return
         val now = SystemClock.uptimeMillis()
         if (screen != shownScreen) { shownScreen = screen; screenSince = now }
-        if (screen == "BOARD") drawBoardScreen(c, w, h, now) else drawMenuScreen(c, w, h, now)
+        if (screen == "SPLASH" && now - screenSince > SPLASH_TIME) { screen = "HOME"; shownScreen = screen; screenSince = now; startAvatarIntro() }
+        if (screen == "SPLASH") drawSplash(c, w, h, now) else if (screen == "BOARD") drawBoardScreen(c, w, h, now) else drawMenuScreen(c, w, h, now)
         val fade = (now - screenSince) / 260f
         if (fade < 1f) {
             bg.style = Paint.Style.FILL
@@ -239,8 +264,10 @@ private class ChessView : View(AppContextHolder.context) {
         // Keep drawing only while something moves, so a quiet board costs no battery.
         removeCallbacks(frameTick)
         val delay = when {
-            fade < 1f || fx.active -> 16L
-            screen != "BOARD" -> 33L
+            fade < 1f || fx.active || banner != null || floating.isNotEmpty() || screen == "SPLASH" -> 16L
+            screen != "BOARD" || promotionMove != null -> 33L
+            now - openingSince < POPUP_TIME || now - slashSince < 400L || now - typedSince < typedMessage.length * 22L -> 16L
+            hintMove != null && now - selectedAt < 6000L -> 33L
             gameFinished || isThinking() || inCheckNow() || now - selectedAt < 250L || now - shakeStart < 350L -> 33L
             else -> 0L
         }
@@ -263,9 +290,11 @@ private class ChessView : View(AppContextHolder.context) {
         val textLeft = card.left + w * .20f
         val textWidth = card.right - textLeft - w * .13f
         art.label(c, selectedAvatar + "  •  " + listOf("EASY", "NORMAL", "HARD")[difficulty], textLeft, card.top + w * .058f, w * .040f, NightArt.SILVER, textWidth, heading = true, left = true)
-        art.label(c, message, textLeft, card.top + w * .102f, w * .030f, if (inCheckNow()) NightArt.ROSE else NightArt.TEAL, textWidth, bold = true, left = true)
+        if (message != typedMessage) { typedMessage = message; typedSince = now }
+        art.label(c, message.take(((now - typedSince) / 22L).toInt() + 1), textLeft, card.top + w * .102f, w * .030f, if (inCheckNow()) NightArt.ROSE else NightArt.TEAL, textWidth, bold = true, left = true)
         val opening = openingName()
-        if (opening.isNotEmpty()) art.label(c, opening, textLeft, card.top + w * .143f, w * .026f, NightArt.MUTED, textWidth, left = true)
+        val footer = if (comment.isNotEmpty()) "“$comment”" else opening
+        if (footer.isNotEmpty()) art.label(c, footer, textLeft, card.top + w * .143f, w * .026f, NightArt.MUTED, textWidth, left = true)
         if (isThinking()) for (dot in 0..2) {
             val lift = kotlin.math.sin(now / 160.0 - dot * .9).toFloat()
             bg.color = withAlpha(NightArt.TEAL, .55f + .45f * lift)
@@ -311,7 +340,24 @@ private class ChessView : View(AppContextHolder.context) {
             val p = pos.board[i]
             if (p == ' ' || i == moving?.to || i == rook?.to) continue
             val lift = if (i == selected) easeOut((now - selectedAt) / 160f) * cell * .07f else 0f
-            art.piece(c, squareX(i), squareY(i) - lift, cell * .42f, p)
+            val fall = easeOut((now - introSince - 950L - (i % 8) * 45L - (i / 8) * 20L) / 300f)
+            art.piece(c, squareX(i), squareY(i) - lift - (1f - fall) * cell * 2.2f, cell * .42f, p, fall)
+        }
+        if (selected >= 0) {
+            bg.style = Paint.Style.STROKE; bg.strokeWidth = cell * .035f
+            bg.color = withAlpha(NightArt.LAMP, .9f)
+            c.drawCircle(squareX(selected), squareY(selected), cell * (.38f + .12f * easeOut((now - selectedAt) / 220f)), bg)
+            bg.style = Paint.Style.FILL
+        }
+        hintMove?.let { hint ->
+            if (selected == hint.from && targets.size == 1) for (dot in 0..9) {
+                // Lights travel along the suggested path, then rest so the board can go idle.
+                val t = if (now - selectedAt < 6000L) ((now - selectedAt) / 1100f + dot / 10f) % 1f else dot / 10f
+                val x = squareX(hint.from) + (squareX(hint.to) - squareX(hint.from)) * t
+                val y = squareY(hint.from) + (squareY(hint.to) - squareY(hint.from)) * t
+                bg.color = withAlpha(NightArt.LAMP, .25f); c.drawCircle(x, y, cell * .11f, bg)
+                bg.color = NightArt.LAMP; c.drawPath(Effects.polygon(x, y, cell * .09f, cell * .03f, 4, 0f), bg)
+            } else hintMove = null
         }
         // Move markers sit above the pieces so capture rings stay visible.
         val pop = easeOut((now - selectedAt) / 200f)
@@ -338,7 +384,10 @@ private class ChessView : View(AppContextHolder.context) {
         drawImpact(c, cell, ::squareX, ::squareY)
         val showResult = gameFinished && now >= resultSince
         if (!showResult) fx.draw(c, now)
+        drawSlash(c, cell, now, ::squareX, ::squareY)
+        drawFloating(c, cell, now, ::squareX, ::squareY)
         c.restore()
+        drawOpeningPopup(c, w, now)
 
         // Controls: two rows of three
         val labels = listOf("UNDO", "HINT", "CLAIM", "NEW GAME", "LEVEL", "HOME")
@@ -354,7 +403,154 @@ private class ChessView : View(AppContextHolder.context) {
         buttonRects = rects
         resultRects = emptyMap()
         if (showResult) drawResult(c, w, h, now)
+        if (!showResult) drawBanner(c, w, now)
+        if (promotionMove != null) drawPromotion(c, w, now) else promotionRects = emptyMap()
         if (gameIntroProgress < 1f) drawGameIntro(c, w, h, now)
+    }
+
+    /** Title sequence at launch; a tap skips it. */
+    private fun drawSplash(c: Canvas, w: Float, h: Float, now: Long) {
+        val t = (now - screenSince) / 1000f
+        homeRects = emptyMap()
+        art.background(c, width, height, now, (1f - t / .9f).coerceAtLeast(0f), true)
+        val meet = easeOut((t - .2f) / .9f)
+        val cy = h * .275f
+        val leave = ((t - 2.6f) / .35f).coerceIn(0f, 1f)
+        if (meet > 0f) for ((side, name) in listOf(-1f to NightArt.OWL, 1f to NightArt.STAG)) {
+            val x = w / 2f + side * w * (.215f + (1f - meet) * .8f + leave * .7f)
+            art.guardian(c, name, x, cy, w * .165f, now)
+        }
+        val flash = 1f - kotlin.math.abs(t - 1.05f) / .28f
+        if (flash > 0f) {
+            bg.style = Paint.Style.FILL
+            bg.color = withAlpha(NightArt.SILVER, flash * .85f)
+            c.drawPath(Effects.polygon(w / 2f, cy, w * .75f * flash, w * .035f, 4, 0f), bg)
+            c.drawPath(Effects.polygon(w / 2f, cy, w * .4f * flash, w * .03f, 4, 45f), bg)
+        }
+        if (t > 1.02f && lastShower < screenSince) {
+            lastShower = now
+            fx.burst(w / 2f, cy, w * .12f, intArrayOf(NightArt.SILVER, NightArt.TEAL, NightArt.LAMP), 70, Effects.Kind.STAR, 6f, 1.5f)
+        }
+        fx.draw(c, now)
+        drawLetters(c, TITLE, w, h * .56f, w * .098f, NightArt.SILVER, screenSince + 1100L, 45L, now)
+        val sub = easeOut((t - 1.9f) / .4f)
+        if (sub > 0f) art.label(c, "CHESS UNDER THE MOON", w / 2f, h * .60f, w * .034f, withAlpha(NightArt.TEAL, sub), bold = true)
+    }
+
+    /** Heading whose letters drop in one after another, shrunk to fit the screen width. */
+    private fun drawLetters(c: Canvas, value: String, w: Float, y: Float, wanted: Float, color: Int, start: Long, step: Long, now: Long, maxWidth: Float = w * .92f) {
+        val full = value.map { art.width(it.toString(), wanted) }.sum() + wanted * .11f * (value.length - 1)
+        val size = if (full > maxWidth) wanted * maxWidth / full else wanted
+        val gap = size * .11f
+        val widths = value.map { art.width(it.toString(), size) }
+        var x = w / 2f - (widths.sum() + gap * (value.length - 1)) / 2f
+        value.forEachIndexed { index, letter ->
+            val t = easeOut((now - start - index * step) / 320f)
+            if (t > 0f) art.label(c, letter.toString(), x + widths[index] / 2f, y - (1f - t) * size * .8f, size, withAlpha(color, t), heading = true)
+            x += widths[index] + gap
+        }
+    }
+
+    private fun drawBanner(c: Canvas, w: Float, now: Long) {
+        val b = banner ?: return
+        val age = now - b.since
+        if (age >= BANNER_TIME) { banner = null; return }
+        val enter = easeOut(age / 220f)
+        val leave = ((age - BANNER_TIME + 220L) / 220f).coerceIn(0f, 1f)
+        val cy = boardRect.centerY()
+        val half = w * .105f * enter * (1f - leave)
+        if (half < 1f) return
+        bg.style = Paint.Style.FILL
+        fun band(size: Float, color: Int) {
+            bg.color = color
+            c.drawPath(Path().apply {
+                moveTo(0f, cy - size + w * .05f); lineTo(w, cy - size - w * .05f)
+                lineTo(w, cy + size - w * .05f); lineTo(0f, cy + size + w * .05f); close()
+            }, bg)
+        }
+        band(half * 1.16f, withAlpha(b.color, .85f))
+        band(half, 0xf5101540.toInt())
+        // Speed lines rush through the band.
+        for (i in 0..11) {
+            val x = ((i * .173f + age / 420f) % 1.3f - .15f) * w
+            val y = cy + (i % 6 - 2.5f) / 3f * half - (x / w - .5f) * w * .1f
+            bg.color = withAlpha(b.color, .35f)
+            c.drawRoundRect(x, y, x + w * .16f, y + w * .004f, w * .002f, w * .002f, bg)
+        }
+        if (enter < .6f || leave > .4f) return
+        val slide = (1f - enter) * w
+        art.guardian(c, selectedAvatar, w * .16f - slide, cy + w * .02f, w * .085f, now)
+        art.label(c, b.title, w * .59f + slide, cy + w * .010f, w * .082f, NightArt.SILVER, w * .66f, heading = true)
+        art.label(c, b.note, w * .59f + slide, cy + w * .060f, w * .030f, b.color, w * .60f, bold = true)
+    }
+
+    private fun drawOpeningPopup(c: Canvas, w: Float, now: Long) {
+        val age = now - openingSince
+        if (age !in 0L until POPUP_TIME) return
+        val show = minOf(easeOut(age / 260f), easeOut((POPUP_TIME - age) / 260f))
+        val r = RectF(w * .20f, boardRect.top - w * .088f, w * .80f, boardRect.top - w * .012f)
+        c.save()
+        c.scale(1f, show.coerceAtLeast(.02f), r.centerX(), r.centerY())
+        art.panel(c, r, w, active = true)
+        art.label(c, openingPopup, r.centerX(), r.centerY() + w * .013f, w * .036f, NightArt.SILVER, r.width() * .86f, heading = true)
+        c.restore()
+    }
+
+    /** Crossing blades drawn when a piece is taken back on the same square. */
+    private fun drawSlash(c: Canvas, cell: Float, now: Long, squareX: (Int) -> Float, squareY: (Int) -> Float) {
+        val t = (now - slashSince) / 380f
+        if (t !in 0f..1f || slashSquare < 0) return
+        val x = squareX(slashSquare); val y = squareY(slashSquare)
+        bg.style = Paint.Style.FILL
+        for (side in floatArrayOf(-1f, 1f)) {
+            val reach = cell * 1.15f * easeOut(t * 2f); val thick = cell * .09f * (1f - t)
+            bg.color = withAlpha(NightArt.SILVER, 1f - t)
+            c.drawPath(Path().apply {
+                moveTo(x - side * reach, y - reach); lineTo(x + thick, y - side * thick)
+                lineTo(x + side * reach, y + reach); lineTo(x - thick, y + side * thick); close()
+            }, bg)
+        }
+    }
+
+    private fun drawFloating(c: Canvas, cell: Float, now: Long, squareX: (Int) -> Float, squareY: (Int) -> Float) {
+        floating.removeAll { now - it.since >= 1000L }
+        for (f in floating) {
+            val t = (now - f.since) / 1000f
+            val size = cell * (if (f.value.length > 4) .32f else .46f) * (.6f + .4f * easeOut(t * 5f))
+            val x = squareX(f.square).coerceIn(art.width(f.value, size) / 2f + cell * .1f, width - art.width(f.value, size) / 2f - cell * .1f); val y = squareY(f.square) - cell * (.3f + .8f * easeOut(t))
+            val alpha = ((1f - t) * 2.5f).coerceAtMost(1f)
+            art.label(c, f.value, x + size * .06f, y + size * .06f, size, withAlpha(NightArt.NIGHT, alpha), heading = true)
+            art.label(c, f.value, x, y, size, withAlpha(f.color, alpha), heading = true)
+        }
+    }
+
+    private fun drawPromotion(c: Canvas, w: Float, now: Long) {
+        val age = now - promotionSince
+        bg.style = Paint.Style.FILL
+        bg.color = withAlpha(NightArt.NIGHT, .72f * easeOut(age / 200f))
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bg)
+        val cy = boardRect.centerY()
+        art.label(c, "CHOOSE YOUR CROWN", w / 2f, cy - w * .20f, w * .060f, withAlpha(NightArt.LAMP, easeOut(age / 300f)), heading = true)
+        val rects = mutableMapOf<String, RectF>()
+        val cardWidth = w * .20f; val gap = w * .025f
+        listOf("QUEEN" to 'Q', "ROOK" to 'R', "BISHOP" to 'B', "KNIGHT" to 'N').forEachIndexed { index, (name, piece) ->
+            val x = (w - cardWidth * 4 - gap * 3) / 2f + index * (cardWidth + gap)
+            val r = RectF(x, cy - w * .14f, x + cardWidth, cy + w * .16f)
+            rects[name] = r
+            val t = easeOut((age - index * 70L) / 320f)
+            c.save()
+            c.translate(0f, (1f - t) * w * .5f)
+            art.panel(c, r, w, active = isPressed(r), solid = true)
+            bg.shader = RadialGradient(r.centerX(), r.centerY() - w * .02f, w * .11f, intArrayOf(withAlpha(NightArt.LAMP, .45f), withAlpha(NightArt.LAMP, 0f)), null, Shader.TileMode.CLAMP)
+            c.drawCircle(r.centerX(), r.centerY() - w * .02f, w * .11f, bg)
+            bg.shader = null
+            val bob = kotlin.math.sin(now / 260.0 + index * .9).toFloat() * w * .008f
+            art.piece(c, r.centerX(), r.centerY() - w * .02f + bob, w * .066f, piece)
+            art.label(c, name, r.centerX(), r.bottom - w * .025f, w * .027f, NightArt.SILVER, bold = true)
+            c.restore()
+        }
+        art.label(c, "TAP OUTSIDE TO CANCEL", w / 2f, cy + w * .22f, w * .028f, NightArt.MUTED)
+        promotionRects = rects
     }
 
     /** Pieces missing from the board; promotions are discounted so pawns are not counted twice. */
@@ -394,6 +590,8 @@ private class ChessView : View(AppContextHolder.context) {
     private fun drawResult(c: Canvas, w: Float, h: Float, now: Long) {
         val won = message.contains("YOU WIN")
         val draw = message.contains("DRAW")
+        // A win on Hard, or a mate within twenty moves, earns the larger celebration.
+        val grand = won && (difficulty == 2 || playedMoves.size <= 40)
         val accent = if (won) NightArt.LAMP else if (draw) NightArt.TEAL else NightArt.ROSE
         bg.color = withAlpha(NightArt.NIGHT, .82f * resultProgress)
         c.drawRect(0f, 0f, w, h, bg)
@@ -412,6 +610,16 @@ private class ChessView : View(AppContextHolder.context) {
             if (won) fx.curtain(0f, w, h, w * .1f, -9f, intArrayOf(NightArt.LAMP, NightArt.SILVER, NightArt.TEAL), 4, Effects.Kind.STAR, 2.6f)
             else fx.curtain(0f, w, 0f, w * .1f, 5f, intArrayOf(0xff6673bd.toInt(), 0xff3a427f.toInt()), 2, Effects.Kind.GLOW, 3.4f)
         }
+        if (grand) {
+            if (now - resultSince < 7000L && now == lastShower) fx.curtain(0f, w, 0f, w * .1f, 6f, intArrayOf(NightArt.TEAL, NightArt.VIOLET, NightArt.ROSE, NightArt.LAMP), 4, Effects.Kind.SHARD, 3f)
+            bg.style = Paint.Style.STROKE
+            for (ring in 0..2) {
+                val t = ((now - resultSince) / 1800f + ring / 3f) % 1f
+                bg.color = withAlpha(NightArt.LAMP, (1f - t) * .7f); bg.strokeWidth = w * .008f * (1f - t) + 1f
+                c.drawCircle(w / 2f, cy - w * .34f, w * (.12f + t * .8f), bg)
+            }
+            bg.style = Paint.Style.FILL
+        }
         fx.draw(c, now)
         val panel = RectF(w * .08f, cy - w * .34f, w * .92f, cy + w * .42f)
         c.save()
@@ -419,15 +627,8 @@ private class ChessView : View(AppContextHolder.context) {
         c.scale(scale, scale, w / 2f, cy)
         art.panel(c, panel, w, solid = true)
         art.guardian(c, selectedAvatar, w / 2f, panel.top, w * .13f, now)
-        val title = if (won) "VICTORY" else if (draw) "DRAW" else "DEFEAT"
-        val spacing = w * .012f
-        val widths = title.map { art.width(it.toString(), w * .105f) }
-        var letterX = w / 2f - (widths.sum() + spacing * (title.length - 1)) / 2f
-        title.forEachIndexed { index, letter ->
-            val t = easeOut((now - resultSince - 250L - index * 70L) / 320f)
-            if (t > 0f) art.label(c, letter.toString(), letterX + widths[index] / 2f, panel.top + w * .30f - (1f - t) * w * .08f, w * .105f, withAlpha(accent, t), heading = true)
-            letterX += widths[index] + spacing
-        }
+        val title = if (grand) "GRAND VICTORY" else if (won) "VICTORY" else if (draw) "DRAW" else "DEFEAT"
+        drawLetters(c, title, w, panel.top + w * .30f, w * .105f, accent, resultSince + 250L, 60L, now, panel.width() * .88f)
         art.label(c, message, w / 2f, panel.top + w * .385f, w * .034f, NightArt.SILVER, panel.width() * .86f)
         art.label(c, "${(playedMoves.size + 1) / 2} MOVES PLAYED", w / 2f, panel.top + w * .445f, w * .028f, NightArt.MUTED)
         val buttons = mutableMapOf<String, RectF>()
@@ -462,6 +663,14 @@ private class ChessView : View(AppContextHolder.context) {
         if (e.action != MotionEvent.ACTION_UP) return true
         pressX = -1f; pressY = -1f
         invalidate()
+        if (screen == "SPLASH") { screen = "HOME"; fx.clear(); startAvatarIntro(); return true }
+        promotionMove?.let { move ->
+            val choice = promotionRects.entries.firstOrNull { it.value.contains(e.x, e.y) }?.key
+            promotionMove = null
+            selected = -1; targets = emptyList()
+            if (choice != null) completePlayerMove(move.copy(promotion = if (choice == "KNIGHT") 'N' else choice[0]))
+            return true
+        }
         if (screen != "BOARD") {
             homeRects.forEach { (name, rect) ->
                 if (rect.contains(e.x, e.y)) {
@@ -537,6 +746,8 @@ private class ChessView : View(AppContextHolder.context) {
                         selected = best.from
                         selectedAt = SystemClock.uptimeMillis()
                         targets = listOf(best)
+                        hintMove = best
+                        comment = "Follow the lights."
                         message = "$selectedAvatar'S ADVICE • TRY THE GOLDEN MOVE"
                     }
                 }
@@ -567,14 +778,9 @@ private class ChessView : View(AppContextHolder.context) {
             val m=targets.firstOrNull{it.to==sq}
             if(m!=null) {
                 if (m.promotion != ' ') {
-                    val choices = charArrayOf('Q', 'R', 'B', 'N')
-                    AlertDialog.Builder(context)
-                        .setTitle("Choose promotion")
-                        .setItems(arrayOf("Queen", "Rook", "Bishop", "Knight")) { _, which ->
-                            completePlayerMove(m.copy(promotion = choices[which]))
-                        }
-                        .setOnCancelListener { invalidate() }
-                        .show()
+                    cancelPendingAiTurn()
+                    promotionMove = m
+                    promotionSince = SystemClock.uptimeMillis()
                 } else {
                     completePlayerMove(m)
                 }
@@ -734,6 +940,14 @@ private class ChessView : View(AppContextHolder.context) {
     }
 
     private fun onMoveLanded(move: Move) {
+        val landed = SystemClock.uptimeMillis()
+        pendingBanner?.let { it.since = landed; banner = it }
+        pendingBanner = null
+        if (capturedPiece != ' ') {
+            val points = ChessTactics.points(capturedPiece)
+            floating.add(Floating(if (recapture) "RECAPTURE +$points" else "+$points", move.to, if (capturedPiece.isUpperCase()) NightArt.ROSE else NightArt.LAMP, landed))
+            if (recapture) { slashSquare = move.to; slashSince = landed }
+        }
         val cell = boardRect.width() / 8f
         val x = boardRect.left + (move.to % 8 + .5f) * cell
         val y = boardRect.top + (move.to / 8 + .5f) * cell
@@ -798,6 +1012,11 @@ private class ChessView : View(AppContextHolder.context) {
         animatedMove = null; animatedRook = null; moveProgress = 1f
         impactMove = null; impactProgress = 1f
         fx.clear()
+        banner = null; pendingBanner = null
+        floating.clear()
+        slashSince = -10_000L; openingSince = -10_000L
+        hintMove = null; promotionMove = null
+        comment = ""
     }
 
     private fun resetGame() {
@@ -816,6 +1035,7 @@ private class ChessView : View(AppContextHolder.context) {
 
     private fun goHome() {
         cancelPendingAiTurn()
+        stopMoveEffects()
         screen = "HOME"
         selected = -1
         targets = emptyList()
@@ -826,7 +1046,8 @@ private class ChessView : View(AppContextHolder.context) {
 
     /** Returns false when the app itself should handle Back (already on the home screen). */
     fun handleBack(): Boolean {
-        if (screen == "HOME") return false
+        if (screen == "HOME" || screen == "SPLASH") return false
+        if (promotionMove != null) { promotionMove = null; selected = -1; targets = emptyList(); invalidate(); return true }
         goHome()
         return true
     }
@@ -868,6 +1089,10 @@ private class ChessView : View(AppContextHolder.context) {
             pos.white -> move.promotion
             else -> move.promotion.lowercaseChar()
         }
+        val previous = history.getOrNull(history.lastIndex - 1)
+        recapture = lastCapture && previous != null && lastMove?.to == move.to && previous.board[move.to] != ' '
+        val taken = if (!lastCapture) ' ' else if (pos.board[move.to] != ' ') pos.board[move.to] else 'p'
+        val mine = pos.white
         startMoveAnimation(move, shown)
         pos = ChessRules.apply(pos, move)
         lastMove = move
@@ -876,6 +1101,26 @@ private class ChessView : View(AppContextHolder.context) {
         selected = -1
         targets = emptyList()
         message = statusMessage(pos)
+        hintMove = null
+        val tactic = ChessTactics.name(move, pos)
+        val color = if (mine) NightArt.TEAL else NightArt.ROSE
+        val author = if (mine) "YOUR MOVE" else "$selectedAvatar STRIKES"
+        pendingBanner = when {
+            message.startsWith("CHECKMATE") -> Banner("CHECKMATE", if (mine) "THE KING HAS FALLEN" else "$selectedAvatar WINS", if (mine) NightArt.LAMP else NightArt.ROSE)
+            gameFinished -> null
+            tactic != null -> Banner(tactic, author, color)
+            message.startsWith("CHECK") -> Banner("CHECK", author, color)
+            else -> null
+        }
+        comment = when {
+            gameFinished -> ""
+            tactic != null -> if (mine) "Clever. I did not see that." else if (tactic == "FORK") "Two threats, one move." else "Did you see it coming?"
+            inCheckNow() -> if (mine) "My king feels the cold." else "Guard your king."
+            recapture -> if (mine) "An even trade, then." else "I take back what is mine."
+            taken != ' ' && ChessTactics.points(taken) >= 5 -> if (mine) "That one will hurt." else "A great piece falls."
+            taken != ' ' -> if (mine) "You take, I remember." else "One less on your side."
+            else -> ""
+        }
         saveGame()
         playMoveSound(lastCapture, message.startsWith("CHECK"))
         invalidate()
@@ -889,7 +1134,8 @@ private class ChessView : View(AppContextHolder.context) {
             requestMove { playMove(it) }
         }
         aiTurnRunnable = task
-        postDelayed(task, 350)
+        // Leave time for the player's own effects before the reply starts.
+        postDelayed(task, if (pendingBanner != null) 1450L else if (capturedPiece != ' ') 750L else 400L)
     }
 
     private fun openingName(): String {
