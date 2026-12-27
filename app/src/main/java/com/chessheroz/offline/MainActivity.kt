@@ -385,12 +385,12 @@ private class ChessView : View(context = AppContextHolder.context) {
             homeRects.forEach { (name, rect) ->
                 if (rect.contains(e.x, e.y)) {
                     when (name) {
-                        "PLAY NOW" -> { screen = "BOARD"; message = "YOUR MOVE  •  WHITE"; startGameIntro() }
+                        "PLAY NOW" -> { cancelPendingAiTurn(); screen = "BOARD"; pos = initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); gameFinished = false; lastMove = null; lastCapture = false; selected = -1; targets = emptyList(); announcedOpening = ""; message = "YOUR MOVE  •  WHITE"; startGameIntro() }
                         "PRACTICE" -> screen = "PRACTICE"
                         "PRACTICE_LEVEL_0" -> { difficulty = 0; savePreferences() }
                         "PRACTICE_LEVEL_1" -> { difficulty = 1; savePreferences() }
                         "PRACTICE_LEVEL_2" -> { difficulty = 2; savePreferences() }
-                        "START_PRACTICE" -> { screen = "BOARD"; pos = initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); gameFinished = false; lastMove = null; lastCapture = false; selected = -1; targets = emptyList(); message = "YOUR MOVE  •  WHITE"; startGameIntro() }
+                        "START_PRACTICE" -> { cancelPendingAiTurn(); screen = "BOARD"; pos = initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); gameFinished = false; lastMove = null; lastCapture = false; selected = -1; targets = emptyList(); announcedOpening = ""; message = "YOUR MOVE  •  WHITE"; startGameIntro() }
                         "COLLECTION" -> screen = "COLLECTION"
                         "SETTINGS" -> screen = "SETTINGS"
                         "BACK" -> { screen = "HOME"; startAvatarIntro() }
@@ -429,7 +429,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                     targets = emptyList()
                 }
             }
-            "NEW GAME" -> { cancelPendingAiTurn(); pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); gameFinished=false; lastMove=null; lastCapture=false; message="YOUR MOVE  •  WHITE" }
+            "NEW GAME" -> { cancelPendingAiTurn(); pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); gameFinished=false; lastMove=null; lastCapture=false; announcedOpening=""; message="YOUR MOVE  •  WHITE"; startGameIntro() }
             "HINT" -> {
                 val moves = legal(pos)
                 val best = if (moves.isNotEmpty()) chooseAi(pos) else null
