@@ -52,6 +52,8 @@ private class ChessView : View(context = AppContextHolder.context) {
     private var homeRects = emptyMap<String, RectF>()
     private var boardTheme = 0
     private var voiceAnnouncements = true
+    private var collectionTab = "BOARDS"
+    private var selectedAvatar = "CAISSA"
     private val boardPalettes = listOf(
         0xffe5cfaa.toInt() to 0xff654638.toInt(),
         0xffd7dce5.toInt() to 0xff53657a.toInt(),
@@ -71,6 +73,7 @@ private class ChessView : View(context = AppContextHolder.context) {
         boardTheme = preferences.getInt("board_theme", 0).coerceIn(0, boardPalettes.lastIndex)
         difficulty = preferences.getInt("difficulty", 1).coerceIn(0, 2)
         voiceAnnouncements = preferences.getBoolean("voice_announcements", true)
+        selectedAvatar = preferences.getString("selected_avatar", "CAISSA") ?: "CAISSA"
         history.add(pos.copyDeep())
         speech = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -100,6 +103,7 @@ private class ChessView : View(context = AppContextHolder.context) {
             .putInt("board_theme", boardTheme)
             .putInt("difficulty", difficulty)
             .putBoolean("voice_announcements", voiceAnnouncements)
+            .putString("selected_avatar", selectedAvatar)
             .apply()
     }
 
@@ -247,6 +251,10 @@ private class ChessView : View(context = AppContextHolder.context) {
                         "COLLECTION" -> screen = "COLLECTION"
                         "SETTINGS" -> screen = "SETTINGS"
                         "BACK" -> screen = "HOME"
+                        "TAB_BOARDS" -> collectionTab = "BOARDS"
+                        "TAB_AVATARS" -> collectionTab = "AVATARS"
+                        "AVATAR_CAISSA" -> { selectedAvatar = "CAISSA"; savePreferences() }
+                        "AVATAR_NATALIA" -> { selectedAvatar = "NATALIA"; savePreferences() }
                         "BOARD THEME" -> { boardTheme = (boardTheme + 1) % boardPalettes.size; savePreferences() }
                         "DIFFICULTY" -> { difficulty = (difficulty + 1) % 3; savePreferences() }
                         "VOICE" -> { voiceAnnouncements = !voiceAnnouncements; savePreferences() }
@@ -437,7 +445,7 @@ private class ChessView : View(context = AppContextHolder.context) {
             text.typeface = Typeface.create("serif", Typeface.BOLD)
             text.color = cream
             text.textSize = w * 0.075f
-            c.drawText("CAISSA", w / 2, h * 0.365f, text)
+            c.drawText(selectedAvatar, w / 2, h * 0.365f, text)
             text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             text.color = muted
             text.textSize = w * 0.035f
@@ -467,25 +475,101 @@ private class ChessView : View(context = AppContextHolder.context) {
             text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             text.textSize = w * 0.027f
             c.drawText("OFFLINE PLAY  •  NO ACCOUNT REQUIRED", w / 2, h * 0.91f, text)
+        } else if (screen == "COLLECTION") {
+            text.color = cream
+            text.typeface = Typeface.create("serif", Typeface.BOLD)
+            text.textSize = w * 0.075f
+            c.drawText("COLLECTION", w / 2, h * 0.27f, text)
+            val tabs = listOf("BOARDS", "AVATARS")
+            tabs.forEachIndexed { index, tab ->
+                val r = RectF(w*(if(index==0) .09f else .52f), h*.32f, w*(if(index==0) .48f else .91f), h*.395f)
+                rects["TAB_$tab"] = r
+                bg.color = if (collectionTab == tab) 0xff68402e.toInt() else 0xff2b2028.toInt()
+                c.drawRoundRect(r, 12f, 12f, bg)
+                bg.color = gold
+                bg.style = Paint.Style.STROKE
+                bg.strokeWidth = 1.8f
+                c.drawRoundRect(r, 12f, 12f, bg)
+                bg.style = Paint.Style.FILL
+                text.color = cream
+                text.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                text.textSize = w*.037f
+                c.drawText(tab, r.centerX(), r.centerY()+w*.012f, text)
+            }
+            if (collectionTab == "BOARDS") {
+                val r = RectF(w*.10f,h*.44f,w*.90f,h*.57f)
+                rects["BOARD THEME"] = r
+                bg.color = 0xff2b2028.toInt()
+                c.drawRoundRect(r, 14f, 14f, bg)
+                bg.color = gold
+                bg.style = Paint.Style.STROKE
+                bg.strokeWidth = 1.8f
+                c.drawRoundRect(r,14f,14f,bg)
+                bg.style = Paint.Style.FILL
+                text.color = cream
+                text.textSize = w*.042f
+                text.typeface = Typeface.create("sans-serif",Typeface.BOLD)
+                c.drawText(listOf("CLASSIC","SLATE","FOREST")[boardTheme],w/2,r.centerY()+w*.014f,text)
+                val sw=w*.18f
+                for(j in 0..1) {
+                    bg.color=if(j==0) boardPalettes[boardTheme].first else boardPalettes[boardTheme].second
+                    c.drawRect(w/2-sw, r.bottom+h*.035f, w/2, r.bottom+h*.095f, bg)
+                    c.drawRect(w/2, r.bottom+h*.035f, w/2+sw, r.bottom+h*.095f, bg)
+                }
+                text.color=muted
+                text.textSize=w*.03f
+                c.drawText("Tap the board to change its colours",w/2,h*.70f,text)
+            } else {
+                val names = listOf("CAISSA","NATALIA")
+                names.forEachIndexed { index, name ->
+                    val cx = w*(if(index==0) .30f else .70f)
+                    val cy = h*.54f
+                    val r = RectF(cx-w*.20f,h*.43f,cx+w*.20f,h*.72f)
+                    rects["AVATAR_$name"] = r
+                    bg.color = if(selectedAvatar==name) 0xff68402e.toInt() else 0xff2b2028.toInt()
+                    c.drawRoundRect(r,16f,16f,bg)
+                    bg.color=gold
+                    bg.style=Paint.Style.STROKE
+                    bg.strokeWidth=if(selectedAvatar==name) 3f else 1.5f
+                    c.drawRoundRect(r,16f,16f,bg)
+                    bg.style=Paint.Style.FILL
+                    drawCaissaEmblem(c,cx,cy-w*.015f,w*.075f)
+                    text.color=cream
+                    text.typeface=Typeface.create("serif",Typeface.BOLD)
+                    text.textSize=w*.038f
+                    c.drawText(name,cx,h*.665f,text)
+                    text.color=muted
+                    text.textSize=w*.025f
+                    c.drawText(if(selectedAvatar==name) "SELECTED" else "SELECT",cx,h*.70f,text)
+                }
+                text.color=muted
+                text.textSize=w*.026f
+                c.drawText("Original-style independent character placeholders",w/2,h*.78f,text)
+            }
+            val back = RectF(w*.25f,h*.84f,w*.75f,h*.92f)
+            rects["BACK"] = back
+            bg.color=0xff2b2028.toInt()
+            c.drawRoundRect(back,12f,12f,bg)
+            bg.color=gold
+            bg.style=Paint.Style.STROKE
+            bg.strokeWidth=1.6f
+            c.drawRoundRect(back,12f,12f,bg)
+            bg.style=Paint.Style.FILL
+            text.color=cream
+            text.textSize=w*.036f
+            c.drawText("BACK TO HOME",w/2,back.centerY()+w*.012f,text)
         } else {
             text.color = cream
             text.typeface = Typeface.create("serif", Typeface.BOLD)
             text.textSize = w * 0.075f
-            val heading = if (screen == "COLLECTION") "COLLECTION" else "SETTINGS"
-            c.drawText(heading, w / 2, h * 0.27f, text)
-            text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-            text.textSize = w * 0.032f
-            text.color = muted
-            val options = if (screen == "COLLECTION") {
-                listOf("BOARD THEME" to "BOARD THEME  •  ${listOf("CLASSIC","SLATE","FOREST")[boardTheme]}",
-                    "BACK" to "BACK TO HOME")
-            } else {
-                listOf("DIFFICULTY" to "CAISSA LEVEL  •  ${listOf("EASY","NORMAL","HARD")[difficulty]}",
-                    "VOICE" to "OPENING VOICE  •  ${if (voiceAnnouncements) "ON" else "OFF"}",
-                    "BACK" to "BACK TO HOME")
-            }
+            c.drawText("SETTINGS", w / 2, h * 0.27f, text)
+            val options = listOf(
+                "DIFFICULTY" to "CAISSA LEVEL  •  ${listOf("EASY","NORMAL","HARD")[difficulty]}",
+                "VOICE" to "OPENING VOICE  •  ${if (voiceAnnouncements) "ON" else "OFF"}",
+                "BACK" to "BACK TO HOME"
+            )
             options.forEachIndexed { index, pair ->
-                val top = h * (if (options.size == 2) 0.43f else 0.38f) + index * h * 0.13f
+                val top = h * 0.38f + index * h * 0.13f
                 val r = RectF(w * 0.10f, top, w * 0.90f, top + h * 0.095f)
                 rects[pair.first] = r
                 bg.color = 0xff2b2028.toInt()
@@ -499,21 +583,11 @@ private class ChessView : View(context = AppContextHolder.context) {
                 text.textSize = w * 0.037f
                 text.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                 c.drawText(pair.second, r.centerX(), r.centerY() + w * 0.012f, text)
-                if (screen == "COLLECTION" && pair.first == "BOARD THEME") {
-                    val sw = w * 0.12f
-                    for (j in 0..1) {
-                        bg.color = if (j == 0) boardPalettes[boardTheme].first else boardPalettes[boardTheme].second
-                        c.drawRect(r.right - sw * (2 - j), r.top + h * 0.018f,
-                            r.right - sw * (1 - j), r.top + h * 0.077f, bg)
-                    }
-                }
             }
             text.color = muted
             text.textSize = w * 0.028f
             text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-            val note = if (screen == "COLLECTION") "Choose a board palette for your next match"
-                else "Changes apply to your offline practice game"
-            c.drawText(note, w / 2, h * 0.82f, text)
+            c.drawText("Changes apply to your offline practice game", w / 2, h * 0.82f, text)
         }
         homeRects = rects
     }
