@@ -294,6 +294,13 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
                 p.shader = null; p.color = 0xaa7a3d10.toInt(); poly(-.26f, -.3f, 0f, .05f, .26f, -.3f, .2f, -.38f, 0f, -.12f, -.2f, -.38f) }
             "DRAW" -> { poly(-.72f, -.95f, -.52f, -.95f, -.52f, 1f, -.72f, 1f); c.drawPath(Path().apply { moveTo(x - s * .52f, y - s * .85f); cubicTo(x - s * .1f, y - s * 1.1f, x + s * .3f, y - s * .5f, x + s * .95f, y - s * .8f); lineTo(x + s * .75f, y + s * .1f); cubicTo(x + s * .3f, y + s * .35f, x - s * .1f, y - s * .15f, x - s * .52f, y + s * .15f); close() }, p) }
             "NEW" -> { stroke(.24f) { arc(-40f, 235f, .72f) }; poly(.28f, -.98f, 1.02f, -.62f, .34f, -.10f) }
+            "EQUAL" -> { poly(-.8f, -.5f, .8f, -.5f, .8f, -.12f, -.8f, -.12f); poly(-.8f, .16f, .8f, .16f, .8f, .54f, -.8f, .54f) }
+            "SPEED" -> for (o in floatArrayOf(-.75f, .1f)) poly(o, -.75f, o + .75f, 0f, o, .75f)
+            "TOURNAMENT" -> {
+                stroke(.13f) { for (side in floatArrayOf(-1f, 1f)) c.drawPath(Path().apply { moveTo(x + side * s * .5f, y - s * .72f); cubicTo(x + side * s * 1.2f, y - s * .8f, x + side * s * 1.05f, y + s * .02f, x + side * s * .36f, y + s * .05f) }, p) }
+                c.drawPath(Path().apply { moveTo(x - s * .6f, y - s * .92f); lineTo(x + s * .6f, y - s * .92f); cubicTo(x + s * .6f, y - s * .1f, x + s * .35f, y + s * .22f, x, y + s * .3f); cubicTo(x - s * .35f, y + s * .22f, x - s * .6f, y - s * .1f, x - s * .6f, y - s * .92f); close() }, p)
+                poly(-.12f, .2f, .12f, .2f, .16f, .62f, -.16f, .62f); poly(-.5f, .62f, .5f, .62f, .6f, .95f, -.6f, .95f)
+            }
             "HOME" -> { poly(0f, -.95f, 1f, .02f, .7f, .02f, .7f, .85f, .2f, .85f, .2f, .3f, -.2f, .3f, -.2f, .85f, -.7f, .85f, -.7f, .02f, -1f, .02f) }
             "SETTINGS" -> {
                 for (i in 0..7) { val a = i * .7854f; val ax = cos(a); val ay = sin(a); poly(ax * 1f - ay * .17f, ay * 1f + ax * .17f, ax * 1f + ay * .17f, ay * 1f - ax * .17f, ax * .5f + ay * .26f, ay * .5f - ax * .26f, ax * .5f - ay * .26f, ay * .5f + ax * .26f) }
@@ -338,7 +345,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
 
     // ---------------------------------------------------------------- guardians
 
-    private fun figureImage(name: String) = when (name) { KING -> R.drawable.char_orion; PLAYER -> R.drawable.char_you; else -> R.drawable.char_lyra }
+    private fun figureImage(name: String) = when (Engines.find(name)?.look ?: name) { KING -> R.drawable.char_orion; PLAYER -> R.drawable.char_you; else -> R.drawable.char_lyra }
 
     /** Height of a figure drawn [width] wide. */
     fun figureHeight(width: Float) = width * 1192f / 900f
@@ -398,8 +405,24 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
 
     private val portraits = HashMap<String, Bitmap>()
 
+    /** An engine's sign: its own piece on its own colour. The projects' logos are not used. */
+    private fun emblem(engine: EngineInfo): Bitmap = Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888).also { bitmap ->
+        val canvas = Canvas(bitmap)
+        p.style = Paint.Style.FILL
+        p.shader = RadialGradient(180f, 130f, 230f, intArrayOf(engine.color, engine.color, 0xff0d0607.toInt()), floatArrayOf(0f, .30f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawCircle(180f, 180f, 176f, p)
+        p.shader = null
+        p.color = withAlpha(IVORY, .10f)
+        for (i in 0 until 12) {
+            val a = i * .5236f; val b = a + .20f
+            canvas.drawPath(Path().apply { moveTo(180f, 180f); lineTo(180f + cos(a) * 176f, 180f + sin(a) * 176f); lineTo(180f + cos(b) * 176f, 180f + sin(b) * 176f); close() }, p)
+        }
+        renderPiece(canvas, 180f, 176f, 122f, engine.piece.uppercaseChar())
+        portraits[engine.id] = bitmap
+    }
+
     /** Round head-and-shoulders crop, prepared once and scaled as needed. */
-    private fun portrait(name: String): Bitmap? = portraits[name] ?: painting(figureImage(name))?.let { image ->
+    private fun portrait(name: String): Bitmap? = portraits[name] ?: Engines.find(name)?.let { emblem(it) } ?: painting(figureImage(name))?.let { image ->
         Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888).also { bitmap ->
             val canvas = Canvas(bitmap)
             canvas.clipPath(Path().apply { addCircle(180f, 180f, 176f, Path.Direction.CW) })

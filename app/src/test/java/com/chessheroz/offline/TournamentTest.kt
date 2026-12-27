@@ -1,0 +1,66 @@
+package com.chessheroz.offline
+
+import kotlin.random.Random
+import org.junit.Assert.*
+import org.junit.Test
+
+class TournamentTest {
+    private val names = ('A'..'M').map { it.toString() }
+
+    private fun play(t: Tournament, random: Random) {
+        var guard = 0
+        while (!t.finished) { t.record(t.next!!, listOf("1-0", "0-1", "1/2").random(random), random); check(guard++ < 500) }
+    }
+
+    @Test fun leaguePairsEverybodyOnceAndNobodyTwicePerRound() {
+        for (count in 2..13) {
+            val t = Tournament.create(false, names.take(count), Random(count))
+            assertEquals(count * (count - 1) / 2, t.matches.size)
+            assertEquals(t.matches.size, t.matches.map { setOf(it.white, it.black) }.toSet().size)
+            t.matches.groupBy { it.round }.values.forEach { round -> val all = round.flatMap { listOf(it.white, it.black) }; assertEquals(all.size, all.toSet().size) }
+            play(t, Random(count))
+            assertEquals(t.matches.size.toFloat(), t.standings().map { it.points }.sum(), .01f)
+            assertEquals(t.standings().first().name, t.champion)
+        }
+    }
+
+    @Test fun cupEndsWithOneChampionForEverySize() {
+        for (count in 2..13) for (seed in 0..20) {
+            val t = Tournament.create(true, names.take(count), Random(seed))
+            play(t, Random(seed))
+            assertEquals(count - 1, t.matches.count { it.result != "BYE" })
+            assertEquals(t.rounds, t.round)
+            assertEquals("FINAL", t.roundTitle(t.round))
+            assertTrue(t.champion in names)
+        }
+    }
+
+    @Test fun drawnCupGameSendsBlackThrough() {
+        val t = Tournament.create(true, listOf("A", "B"), Random(1))
+        val final = t.next!!
+        t.record(final, "1/2")
+        assertEquals(final.black, t.champion)
+    }
+
+    @Test fun coloursAreDrawnByLot() {
+        val white = (0 until 400).count { Tournament.create(true, listOf("YOU", "B"), Random(it)).next!!.white == "YOU" }
+        assertTrue("White $white of 400", white in 160..240)
+    }
+
+    @Test fun saveAndLoadKeepEverything() {
+        for (cup in listOf(true, false)) {
+            val t = Tournament.create(cup, names.take(6), Random(3))
+            repeat(3) { t.record(t.next!!, "1-0", Random(it)) }
+            val copy = Tournament.load(t.save())!!
+            assertEquals(t.save(), copy.save())
+            assertEquals(t.next!!.white, copy.next!!.white)
+        }
+        for (bad in listOf("", "CUP", "CUP|A,B|", "CUP|A,B|1,A,C,", "X|A,B|1,A,B,", "CUP|A,B|x,A,B,")) assertNull(bad, Tournament.load(bad))
+    }
+
+    @Test(expected = IllegalArgumentException::class) fun aMatchCannotBeRecordedTwice() {
+        val t = Tournament.create(false, names.take(3), Random(1))
+        val first = t.next!!
+        t.record(first, "1-0"); t.record(first, "1-0")
+    }
+}

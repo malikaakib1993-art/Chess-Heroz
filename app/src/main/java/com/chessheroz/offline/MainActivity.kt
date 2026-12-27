@@ -2,6 +2,10 @@ package com.chessheroz.offline
 
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -14,6 +18,7 @@ import android.speech.tts.TextToSpeech
 import java.util.Locale
 import kotlin.math.min
 import java.util.concurrent.Executors
+import kotlin.random.Random
 
 class MainActivity : Activity() {
     private lateinit var chessView: ChessView
@@ -68,7 +73,8 @@ private class Banner(val title: String, val note: String, val color: Int, val wh
 private class Floating(val value: String, val square: Int, val color: Int, val since: Long)
 
 private class ChessView : View(AppContextHolder.context) {
-    companion object { private const val TITLE = "OBSIDIAN GAMBIT"; private const val SPLASH_TIME = 3000L; private const val BANNER_TIME = 1150L; private const val POPUP_TIME = 2000L; private const val UNLOCK_TIME = 3000L; private const val PAGE_SIZE = 10 }
+    companion object { private const val TITLE = "OBSIDIAN GAMBIT"; private const val SPLASH_TIME = 3000L; private const val BANNER_TIME = 1150L; private const val POPUP_TIME = 2000L; private const val UNLOCK_TIME = 3000L; private const val PAGE_SIZE = 10; private const val INTRO_WAIT = 3300L; /** Kept back from engines, so that a busy phone does not cost them the game on time. */
+        private const val ENGINE_MARGIN = 300L; private const val ENGINE_GRACE = 400L; private const val MATCH_PRIZE = 20; private const val TITLE_PRIZE = 25 }
     private val art = GothicArt(context.resources)
     private val sounds = Sounds(context)
     private val fx = Effects()
@@ -167,7 +173,43 @@ private class ChessView : View(AppContextHolder.context) {
     private var resultAnimator: ValueAnimator? = null
     private var aiTurnRunnable: Runnable? = null
     private val searchExecutor = Executors.newSingleThreadExecutor()
-    private var activeSearch: ChessEngine? = null
+    @Volatile private var activeSearch: Any? = null
+    private var stopSearch: () -> Unit = {}
+    private val engineDirectory = context.applicationInfo.nativeLibraryDir.orEmpty()
+    private val installedEngines = Engines.installed(engineDirectory)
+    /** Running engine programs; never more than the two that play. */
+    private val engines = HashMap<String, UciEngine>()
+    private var whiteId = Engines.YOU
+    private var blackId = GothicArt.QUEEN
+    /** Engine picked by the player, or empty for the selected ruler. */
+    private var opponent = ""
+    private val clock = ChessClock()
+    private var clockEnabled = true
+    /** Winner of the finished game, or empty for a draw. */
+    private var winnerId = ""
+    private var tournament: Tournament? = null
+    private var tournamentMatch: Match? = null
+    private var openingLine = emptyList<String>()
+    private var watchSpeed = 1
+    private var setupCup = true
+    private var setupSize = 8
+    private var setupJoin = true
+    private var prize = 0
+    private var failedEngine = ""
+    private var visible = true
+    private val clockStart = Runnable {
+        if (visible && screen == "BOARD" && !gameFinished && human(pos.white) && !clock.running) { clock.run(pos.white, SystemClock.uptimeMillis()); invalidate() }
+    }
+    private val timed get() = clockEnabled || tournamentMatch != null
+    private val watching get() = whiteId != Engines.YOU && blackId != Engines.YOU
+    /** The board is turned round when the player has Black. */
+    private val flipped get() = blackId == Engines.YOU
+    private val topId get() = if (flipped) whiteId else blackId
+    private val bottomId get() = if (flipped) blackId else whiteId
+    private fun idOf(white: Boolean) = if (white) whiteId else blackId
+    private fun human(white: Boolean) = idOf(white) == Engines.YOU
+    private fun title(id: String) = Engines.title(id)
+    private fun chosenOpponent() = opponent.ifEmpty { selectedAvatar }
     init {
         boardTheme = preferences.getInt("board_theme", 3).coerceIn(0, boardPalettes.lastIndex)
         difficulty = preferences.getInt("difficulty", 1).coerceIn(0, 2)
@@ -184,6 +226,12 @@ private class ChessView : View(AppContextHolder.context) {
         sounds.effectsOn = soundEffects
         sounds.musicOn = musicEnabled
         selectedAvatar = if (preferences.getString("selected_avatar", "") in listOf(GothicArt.KING, "NATALIA")) GothicArt.KING else GothicArt.QUEEN
+        opponent = preferences.getString("opponent", "").orEmpty().takeIf { it in installedEngines }.orEmpty()
+        clockEnabled = preferences.getBoolean("match_clock", true)
+        watchSpeed = preferences.getInt("watch_speed", 1).coerceIn(1, 30)
+        // An update can drop an engine; a tournament that needs it cannot go on.
+        tournament = Tournament.load(preferences.getString("tournament", "").orEmpty())?.takeIf { cup -> cup.players.all { Engines.find(it) == null || it in installedEngines } }
+        blackId = chosenOpponent()
         history.add(pos.copyDeep())
         restoreSavedGame()
         speech = TextToSpeech(context) { status ->
@@ -203,6 +251,7 @@ private class ChessView : View(AppContextHolder.context) {
     override fun onDetachedFromWindow() {
         removeCallbacks(frameTick)
         cancelPendingAiTurn()
+        closeEngines()
         searchExecutor.shutdownNow()
         moveAnimator?.cancel()
         impactAnimator?.cancel()
@@ -231,7 +280,7 @@ private class ChessView : View(AppContextHolder.context) {
         gameIntroAnimator?.cancel()
         gameIntroProgress = 0f
         introSince = SystemClock.uptimeMillis()
-        comment = "Kneel, or take my crown."
+        comment = if (!watching && Engines.find(topId) == null) "Kneel, or take my crown." else ""
         gameIntroAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 2300L
             addUpdateListener { gameIntroProgress = it.animatedValue as Float; invalidate() }
@@ -253,8 +302,21 @@ private class ChessView : View(AppContextHolder.context) {
         }
     }
     /** Called when the app leaves or returns to the screen, so music never plays in the background. */
-    fun onHidden() = sounds.pause()
-    fun onShown() { sounds.resume(); invalidate() }
+    fun onHidden() {
+        sounds.pause()
+        visible = false
+        // Engines must not run, and time must not pass, while the game cannot be seen.
+        cancelPendingAiTurn()
+        clock.stop(SystemClock.uptimeMillis())
+        saveGame()
+        closeEngines()
+    }
+    fun onShown() {
+        sounds.resume()
+        visible = true
+        if (screen == "BOARD" && !gameFinished) scheduleAiTurn()
+        invalidate()
+    }
 
     private fun savePreferences() {
         preferences.edit()
@@ -267,6 +329,10 @@ private class ChessView : View(AppContextHolder.context) {
             .putString("unlocked_openings", unlockedOpenings.joinToString("|"))
             .putString("owned_boards", ownedBoards.sorted().joinToString(","))
             .putString("selected_avatar", selectedAvatar)
+            .putString("opponent", opponent)
+            .putBoolean("match_clock", clockEnabled)
+            .putInt("watch_speed", watchSpeed)
+            .putString("tournament", tournament?.save().orEmpty())
             .apply()
     }
 
@@ -275,7 +341,7 @@ private class ChessView : View(AppContextHolder.context) {
         if (name.isNotEmpty() && name != announcedOpening) {
             announcedOpening = name
             val opening = Openings.find(playedMoves)
-            if (opening != null && unlockedOpenings.add(name)) {
+            if (opening != null && !watching && unlockedOpenings.add(name)) {
                 crowns += opening.reward
                 savePreferences()
                 unlockShown = opening
@@ -296,6 +362,7 @@ private class ChessView : View(AppContextHolder.context) {
         val now = SystemClock.uptimeMillis()
         if (screen != shownScreen) { shownScreen = screen; screenSince = now }
         if (screen == "SPLASH" && now - screenSince > SPLASH_TIME) { screen = "HOME"; shownScreen = screen; screenSince = now; startAvatarIntro() }
+        if (screen == "BOARD" && !gameFinished) clock.fallen(if (human(pos.white)) now else now - ENGINE_GRACE)?.let { flagFell(it) }
         if (screen == "SPLASH") drawSplash(c, w, h, now) else if (screen == "BOARD") drawBoardScreen(c, w, h, now) else drawMenuScreen(c, w, h, now)
         sounds.music(if (screen == "BOARD") (if (gameFinished) 0 else R.raw.music_match) else R.raw.music_home)
         val fade = (now - screenSince) / 260f
@@ -312,12 +379,14 @@ private class ChessView : View(AppContextHolder.context) {
             unlockShown != null || now - openingSince < POPUP_TIME || now - slashSince < 400L || now - typedSince < typedMessage.length * 22L -> 16L
             hintMove != null && now - selectedAt < 6000L -> 33L
             gameFinished || isThinking() || inCheckNow() || now - selectedAt < 250L || now - shakeStart < 350L -> 33L
+            // Wake up when the clock shows the next second, or the next tenth near the end.
+            clock.running -> clock.left(pos.white, now).let { left -> (if (left < 10_000L) 100L else left % 1000L + 1L) / clock.speed + 1L }
             else -> 0L
         }
         if (delay > 0L) postDelayed(frameTick, delay)
     }
 
-    private fun isThinking() = activeSearch != null || aiTurnRunnable != null
+    private fun isThinking() = !gameFinished && (activeSearch != null || aiTurnRunnable != null)
     private fun inCheckNow() = message.startsWith("CHECK")
     private fun isPressed(r: RectF) = r.contains(pressX, pressY)
 
@@ -330,60 +399,66 @@ private class ChessView : View(AppContextHolder.context) {
         val card = RectF(w * .04f, offset + w * .045f, w * .96f, offset + w * .215f)
         c.save()
         c.clipRect(0f, 0f, w, card.bottom + w * .062f)
-        art.figure(c, selectedAvatar, w * .56f, card.bottom + w * .062f - w * .375f, w * .50f, now, isThinking())
+        art.figure(c, topId, w * .56f, card.bottom + w * .062f - w * .375f, w * .50f, now, isThinking())
         c.restore()
         art.panel(c, RectF(w * .12f, card.top + w * .015f, w * .69f, card.bottom - w * .010f), w)
-        art.guardian(c, selectedAvatar, w * .12f, card.centerY(), w * .080f, now, isThinking())
+        art.guardian(c, topId, w * .12f, card.centerY(), w * .080f, now, isThinking() && idOf(pos.white) == topId)
         val textLeft = w * .235f
         val textWidth = w * .40f
-        art.label(c, selectedAvatar, textLeft, card.top + w * .062f, w * .044f, GothicArt.GLOW, textWidth * .6f, heading = true, left = true, metal = true)
-        for (i in 0..difficulty) art.gem(c, textLeft + art.width(selectedAvatar, w * .044f) + w * (.035f + i * .030f), card.top + w * .048f, w * .010f)
+        art.label(c, title(topId), textLeft, card.top + w * .062f, w * .044f, GothicArt.GLOW, textWidth * .66f, heading = true, left = true, metal = true)
+        if (!watching && !(isThinking() && Engines.find(topId) != null)) for (i in 0..difficulty) art.gem(c, textLeft + min(art.width(title(topId), w * .044f), textWidth * .66f) + w * (.026f + i * .024f), card.top + w * .048f, w * .009f)
         if (message != typedMessage) { typedMessage = message; typedSince = now }
-        art.label(c, message.take(((now - typedSince) / 22L).toInt() + 1), textLeft, card.top + w * .100f, w * .029f, if (inCheckNow()) GothicArt.FLAME else GothicArt.IVORY, textWidth, bold = true, left = true)
+        art.label(c, (if (hurried()) message else message.take(((now - typedSince) / 22L).toInt() + 1)), textLeft, card.top + w * .100f, w * .029f, if (inCheckNow()) GothicArt.FLAME else GothicArt.IVORY, textWidth, bold = true, left = true)
         val opening = openingName()
-        val footer = if (comment.isNotEmpty()) "“$comment”" else opening
+        val searched = if (isThinking()) engines[idOf(pos.white)]?.info.orEmpty() else ""
+        val footer = if (comment.isNotEmpty()) "“$comment”" else searched.ifEmpty { opening }
         if (footer.isNotEmpty()) art.label(c, footer, textLeft, card.top + w * .137f, w * .027f, GothicArt.MUTED, textWidth, left = true)
         if (isThinking()) for (dot in 0..2) {
             val lift = kotlin.math.sin(now / 160.0 - dot * .9).toFloat()
             bg.color = withAlpha(GothicArt.GOLD, .55f + .45f * lift)
-            c.drawCircle(w * .585f + dot * w * .026f, card.top + w * .050f - lift * w * .010f, w * .008f, bg)
+            c.drawCircle(w * .600f + dot * w * .024f, card.top + w * .050f - lift * w * .010f, w * .008f, bg)
         }
 
         val left = (w - size) / 2f
         val boardTop = card.bottom + w * .085f
         boardRect = RectF(left, boardTop, left + size, boardTop + size)
         val cell = size / 8f
-        drawCaptured(c, true, left, card.bottom + w * .028f, w)
+        drawCaptured(c, !flipped, left, card.bottom + w * .028f, w, w * .66f)
         // Player strip, lit while it is the player's turn
         val strip = boardRect.bottom + w * .045f + offset * .25f
         val plate = RectF(w * .12f, strip + w * .020f, w * .96f, strip + w * .125f)
-        val myTurn = pos.white && !gameFinished
+        val myTurn = idOf(pos.white) == bottomId && !gameFinished
         if (myTurn) { bg.style = Paint.Style.FILL; bg.color = withAlpha(GothicArt.GLOW, .13f); c.drawRoundRect(plate.left - w * .012f, plate.top - w * .012f, plate.right + w * .012f, plate.bottom + w * .012f, w * .03f, w * .03f, bg) }
         art.panel(c, plate, w)
-        art.guardian(c, GothicArt.PLAYER, w * .115f, plate.centerY(), w * .064f, now, false)
-        art.label(c, "YOU", w * .215f, plate.centerY() + w * .014f, w * .042f, GothicArt.GLOW, heading = true, left = true, metal = true)
-        drawCaptured(c, false, w * .345f, plate.centerY() - w * .004f, w)
-        art.piece(c, plate.right - w * .055f, plate.centerY() - w * .003f, w * .034f, 'P', if (myTurn) 1f else .35f)
+        art.guardian(c, bottomId, w * .115f, plate.centerY(), w * .064f, now, watching && myTurn && isThinking())
+        val nameWidth = min(art.width(title(bottomId), w * .042f), w * .22f)
+        art.label(c, title(bottomId), w * .212f, plate.centerY() + w * .014f, w * .042f, GothicArt.GLOW, w * .22f, heading = true, left = true, metal = true)
+        val showClock = timed
+        drawCaptured(c, flipped, w * .212f + nameWidth + w * .02f, plate.centerY() - w * .004f, w, w * (if (showClock) .50f else .66f) - nameWidth)
+        if (showClock) {
+            drawClock(c, RectF(plate.right - w * .185f, plate.centerY() - w * .036f, plate.right - w * .015f, plate.centerY() + w * .036f), bottomId == whiteId, w, now)
+            drawClock(c, RectF(w * .775f, card.bottom - w * .008f, w * .945f, card.bottom + w * .058f), topId == whiteId, w, now)
+        } else art.piece(c, plate.right - w * .055f, plate.centerY() - w * .003f, w * .034f, if (flipped) 'p' else 'P', if (myTurn) 1f else .35f)
 
         c.save()
         val shake = 1f - (now - shakeStart) / 320f
         if (shake > 0f) c.translate(kotlin.math.sin(now / 14.0).toFloat() * shakePower * shake, kotlin.math.cos(now / 11.0).toFloat() * shakePower * shake)
         art.boardFrame(c, boardRect, w)
-        fun squareX(i: Int) = left + (i % 8 + .5f) * cell
-        fun squareY(i: Int) = boardTop + (i / 8 + .5f) * cell
+        fun squareX(i: Int) = left + (seen(i) % 8 + .5f) * cell
+        fun squareY(i: Int) = boardTop + (seen(i) / 8 + .5f) * cell
         val moving = if (moveProgress < 1f) animatedMove else null
         val rook = if (moving != null) animatedRook else null
         art.board(c, left, boardTop, size, boardPalettes[boardTheme])
         for (i in 0..63) {
-            val x = left + i % 8 * cell; val y = boardTop + i / 8 * cell
+            val x = squareX(i) - cell / 2f; val y = squareY(i) - cell / 2f
             if (lastMove?.from == i || lastMove?.to == i) { bg.color = withAlpha(GothicArt.GLOW, .38f); c.drawRect(x, y, x + cell, y + cell, bg) }
             if (selected == i) { bg.color = withAlpha(GothicArt.GLOW, .72f); c.drawRect(x, y, x + cell, y + cell, bg) }
         }
         for (i in 0..7) {
             // The left column starts on a light square, the bottom row on a dark one.
             fun shade(light: Boolean) = withAlpha(if (light) boardPalettes[boardTheme].second else boardPalettes[boardTheme].first, .95f)
-            art.label(c, ('a' + i).toString(), left + (i + .90f) * cell, boardRect.bottom - cell * .06f, cell * .18f, shade(i % 2 == 1), bold = true)
-            art.label(c, (8 - i).toString(), left + cell * .10f, boardTop + (i + .20f) * cell, cell * .18f, shade(i % 2 == 0), bold = true)
+            art.label(c, ('a' + if (flipped) 7 - i else i).toString(), left + (i + .90f) * cell, boardRect.bottom - cell * .06f, cell * .18f, shade(i % 2 == 1), bold = true)
+            art.label(c, (if (flipped) i + 1 else 8 - i).toString(), left + cell * .10f, boardTop + (i + .20f) * cell, cell * .18f, shade(i % 2 == 0), bold = true)
         }
         val king = if (inCheckNow()) pos.board.indexOf(if (pos.white) 'K' else 'k') else -1
         if (king >= 0) {
@@ -397,7 +472,7 @@ private class ChessView : View(AppContextHolder.context) {
             val p = pos.board[i]
             if (p == ' ' || i == moving?.to || i == rook?.to) continue
             val lift = if (i == selected) easeOut((now - selectedAt) / 160f) * cell * .07f else 0f
-            val fall = easeOut((now - introSince - 1550L - (i % 8) * 45L - (i / 8) * 20L) / 300f)
+            val fall = easeOut((now - introSince - 1550L - (seen(i) % 8) * 45L - (seen(i) / 8) * 20L) / 300f)
             art.piece(c, squareX(i), squareY(i) - lift - (1f - fall) * cell * 2.2f, cell * .42f, p, fall)
         }
         if (selected >= 0) {
@@ -447,14 +522,19 @@ private class ChessView : View(AppContextHolder.context) {
         drawOpeningPopup(c, w, now)
 
         // Controls
-        val controls = listOf("UNDO" to "UNDO", "HINT" to "HINT", "CLAIM" to "DRAW", "NEW GAME" to "NEW", "LEVEL" to "LEVEL$difficulty", "HOME" to "HOME")
+        val controls = when {
+            watching -> listOf("SPEED" to "SPEED", "HOME" to "HOME")
+            tournamentMatch != null -> listOf("CLAIM" to "EQUAL", "RESIGN" to "DRAW", "HOME" to "HOME")
+            else -> listOf("UNDO" to "UNDO", "HINT" to "HINT", "CLAIM" to "DRAW", "NEW GAME" to "NEW", "LEVEL" to "LEVEL$difficulty", "HOME" to "HOME")
+        }
         val rects = mutableMapOf<String, RectF>()
-        val slot = w * .92f / controls.size
+        val slot = w * .92f / 6f
+        val controlLeft = (w - slot * controls.size) / 2f
         val controlTop = (plate.bottom + w * .035f).coerceAtLeast(h - w * .21f - offset * .45f)
         controls.forEachIndexed { index, (name, icon) ->
-            val r = RectF(w * .04f + index * slot + slot * .06f, controlTop, w * .04f + (index + 1) * slot - slot * .06f, controlTop + w * .172f)
+            val r = RectF(controlLeft + index * slot + slot * .06f, controlTop, controlLeft + (index + 1) * slot - slot * .06f, controlTop + w * .172f)
             rects[name] = r
-            val caption = when (name) { "LEVEL" -> listOf("EASY", "NORMAL", "HARD")[difficulty]; "CLAIM" -> "DRAW"; "NEW GAME" -> "NEW"; else -> name }
+            val caption = when (name) { "LEVEL" -> listOf("EASY", "NORMAL", "HARD")[difficulty]; "CLAIM" -> "DRAW"; "SPEED" -> "SPEED ×${clock.speed}"; "NEW GAME" -> "NEW"; else -> name }
             art.iconButton(c, r, icon, caption, w, !gameFinished && isPressed(r))
         }
         buttonRects = rects
@@ -543,7 +623,7 @@ private class ChessView : View(AppContextHolder.context) {
         val age = now - openingSince
         if (age !in 0L until POPUP_TIME) return
         val show = minOf(easeOut(age / 260f), easeOut((POPUP_TIME - age) / 260f))
-        val r = RectF(w * .20f, boardRect.top - w * .088f, w * .80f, boardRect.top - w * .012f)
+        val r = RectF(w * .10f, boardRect.top - w * .088f, w * .74f, boardRect.top - w * .012f)
         c.save()
         c.scale(1f, show.coerceAtLeast(.02f), r.centerX(), r.centerY())
         art.panel(c, r, w, active = true)
@@ -641,7 +721,7 @@ private class ChessView : View(AppContextHolder.context) {
             c.drawCircle(r.centerX(), r.centerY() - w * .02f, w * .11f, bg)
             bg.shader = null
             val bob = kotlin.math.sin(now / 260.0 + index * .9).toFloat() * w * .008f
-            art.piece(c, r.centerX(), r.centerY() - w * .02f + bob, w * .066f, piece)
+            art.piece(c, r.centerX(), r.centerY() - w * .02f + bob, w * .066f, if (pos.white) piece else piece.lowercaseChar())
             art.label(c, name, r.centerX(), r.bottom - w * .025f, w * .027f, GothicArt.IVORY, bold = true)
             c.restore()
         }
@@ -650,16 +730,36 @@ private class ChessView : View(AppContextHolder.context) {
     }
 
     /** Pieces missing from the board; promotions are discounted so pawns are not counted twice. */
-    private fun drawCaptured(c: Canvas, white: Boolean, left: Float, y: Float, w: Float) {
+    private fun drawCaptured(c: Canvas, white: Boolean, left: Float, y: Float, w: Float, room: Float) {
         val start = mapOf('q' to 1, 'r' to 2, 'b' to 2, 'n' to 2, 'p' to 8)
         val present = start.keys.associateWith { kind -> pos.board.count { it == if (white) kind.uppercaseChar() else kind } }
         val promoted = start.entries.sumOf { (kind, count) -> if (kind == 'p') 0 else (present.getValue(kind) - count).coerceAtLeast(0) }
         var x = left + w * .022f
-        for ((kind, count) in start) {
-            val missing = count - present.getValue(kind) - if (kind == 'p') promoted else 0
-            repeat(missing.coerceAtLeast(0)) { art.piece(c, x, y, w * .024f, if (white) kind.uppercaseChar() else kind); x += w * .040f }
-            if (missing > 0) x += w * .016f
+        val missing = start.mapValues { (kind, count) -> (count - present.getValue(kind) - if (kind == 'p') promoted else 0).coerceAtLeast(0) }
+        val full = missing.values.sum() * .040f + missing.values.count { it > 0 } * .016f
+        // Late in the game the pieces overlap a little instead of running into the clock.
+        val squeeze = min(1f, room / (w * full).coerceAtLeast(1f))
+        for ((kind, count) in missing) {
+            repeat(count) { art.piece(c, x, y, w * .024f, if (white) kind.uppercaseChar() else kind); x += w * .040f * squeeze }
+            if (count > 0) x += w * .016f * squeeze
         }
+    }
+
+    /** Board square as the player sees it: with Black at the bottom the board is turned round. */
+    private fun seen(square: Int) = if (flipped) 63 - square else square
+
+    private fun drawClock(c: Canvas, r: RectF, white: Boolean, w: Float, now: Long) {
+        val left = clock.left(white, now)
+        val active = clock.running && pos.white == white
+        val low = left < 60_000L
+        bg.style = Paint.Style.FILL
+        bg.color = if (active) (if (low) 0xff7a1016.toInt() else 0xff4a2a10.toInt()) else 0xe6140a0c.toInt()
+        c.drawRoundRect(r, w * .012f, w * .012f, bg)
+        bg.style = Paint.Style.STROKE; bg.strokeWidth = w * .004f
+        bg.color = if (active) GothicArt.GLOW else withAlpha(GothicArt.GOLD, .45f)
+        c.drawRoundRect(r, w * .012f, w * .012f, bg)
+        bg.style = Paint.Style.FILL
+        art.label(c, ChessClock.text(left), r.centerX(), r.centerY() + w * .016f, w * .044f, if (low) GothicArt.FLAME else if (active) GothicArt.IVORY else GothicArt.MUTED, r.width() * .86f, bold = true)
     }
 
     private fun drawImpact(c: Canvas, cell: Float, squareX: (Int) -> Float, squareY: (Int) -> Float) {
@@ -684,10 +784,10 @@ private class ChessView : View(AppContextHolder.context) {
     }
 
     private fun drawResult(c: Canvas, w: Float, h: Float, now: Long) {
-        val won = message.contains("YOU WIN")
-        val draw = message.contains("DRAW")
+        val draw = winnerId.isEmpty()
+        val won = winnerId == Engines.YOU || (watching && !draw)
         // A win on Hard, or a mate within twenty moves, earns the larger celebration.
-        val grand = won && (difficulty == 2 || playedMoves.size <= 40)
+        val grand = won && !watching && (difficulty == 2 || playedMoves.size <= 40)
         val accent = if (won) GothicArt.GLOW else if (draw) GothicArt.GOLD else GothicArt.FLAME
         if (!resultSounded) { resultSounded = true; sounds.play(if (won) "victory" else if (draw) "draw" else "defeat") }
         art.background(c, width, height, now, .10f * resultProgress, true, if (won) GothicArt.Scene.VICTORY else if (draw) GothicArt.Scene.MATCH else GothicArt.Scene.DEFEAT, resultProgress)
@@ -723,13 +823,15 @@ private class ChessView : View(AppContextHolder.context) {
         val scale = .8f + .2f * easeOut(resultProgress)
         c.scale(scale, scale, w / 2f, cy)
         art.panel(c, panel, w, solid = true)
-        art.guardian(c, if (won) GothicArt.PLAYER else selectedAvatar, w / 2f, panel.top, w * .13f, now)
-        val title = if (grand) "GRAND VICTORY" else if (won) "VICTORY" else if (draw) "DRAW" else "DEFEAT"
+        art.guardian(c, if (won) winnerId else topId, w / 2f, panel.top, w * .13f, now)
+        val title = if (grand) "GRAND VICTORY" else if (watching && won) title(winnerId) else if (won) "VICTORY" else if (draw) "DRAW" else "DEFEAT"
         drawLetters(c, title, w, panel.top + w * .30f, w * .105f, accent, resultSince + 250L, 60L, now, panel.width() * .88f)
         art.label(c, message, w / 2f, panel.top + w * .385f, w * .034f, GothicArt.IVORY, panel.width() * .86f)
         art.label(c, "${(playedMoves.size + 1) / 2} MOVES PLAYED", w / 2f, panel.top + w * .445f, w * .028f, GothicArt.MUTED)
         val buttons = mutableMapOf<String, RectF>()
-        listOf("REMATCH", "HOME").forEachIndexed { index, name ->
+        if (prize > 0) { art.crown(c, w * .44f, panel.top + w * .485f, w * .022f); art.label(c, "+$prize", w * .52f, panel.top + w * .497f, w * .036f, GothicArt.IVORY, heading = true) }
+        val next = tournament?.next
+        listOf(if (tournamentMatch == null) "REMATCH" else if (next != null && watching && !human(next)) "NEXT MATCH" else "TOURNAMENT", "HOME").forEachIndexed { index, name ->
             val x = panel.left + panel.width() * (if (index == 0) .07f else .52f)
             val r = RectF(x, panel.bottom - w * .19f, x + panel.width() * .41f, panel.bottom - w * .06f)
             buttons[name] = r
@@ -757,10 +859,10 @@ private class ChessView : View(AppContextHolder.context) {
             close()
         }
         c.save(); c.clipPath(half(true))
-        art.figure(c, GothicArt.PLAYER, -w * .26f - slide, top + h * .12f, figureWidth, now, flip = true)
+        art.figure(c, bottomId, -w * .26f - slide, top + h * (if (bottomId == Engines.YOU) .12f else .04f), figureWidth, now, flip = true)
         c.restore()
         c.save(); c.clipPath(half(false))
-        art.figure(c, selectedAvatar, w * 1.24f - figureWidth + slide, top, figureWidth, now)
+        art.figure(c, topId, w * 1.24f - figureWidth + slide, top, figureWidth, now)
         c.restore()
         bg.style = Paint.Style.FILL
         bg.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(withAlpha(GothicArt.GLOW, 0f), GothicArt.GLOW, withAlpha(GothicArt.GLOW, 0f)), null, Shader.TileMode.CLAMP)
@@ -770,9 +872,14 @@ private class ChessView : View(AppContextHolder.context) {
         bg.shader = null
         val pop = 1f + (1f - enter) * 1.5f
         art.label(c, "VS", w / 2f, h * .50f, w * .20f * pop, GothicArt.GLOW, heading = true, metal = true)
-        art.label(c, "YOU", w * .24f - slide, h * .80f, w * .085f, GothicArt.GLOW, w * .4f, heading = true, metal = true)
-        art.label(c, selectedAvatar, w * .74f + slide, h * .80f, w * .085f, GothicArt.GLOW, w * .4f, heading = true, metal = true)
-        art.label(c, listOf("EASY", "NORMAL", "HARD")[difficulty] + " MATCH", w / 2f, h * .86f, w * .034f, GothicArt.IVORY, bold = true)
+        art.label(c, title(bottomId), w * .25f - slide, h * .80f, w * .085f, GothicArt.GLOW, w * .4f, heading = true, metal = true)
+        art.label(c, title(topId), w * .74f + slide, h * .80f, w * .085f, GothicArt.GLOW, w * .4f, heading = true, metal = true)
+        val event = tournamentMatch?.let { match -> tournament?.roundTitle(match.round) } ?: (listOf("EASY", "NORMAL", "HARD")[difficulty] + " MATCH")
+        art.label(c, event + if (timed) "  •  10 MINUTES EACH" else "", w / 2f, h * .86f, w * .034f, GothicArt.IVORY, w * .9f, bold = true)
+        if (!watching) {
+            art.piece(c, w * .30f, h * .902f, w * .036f, if (flipped) 'k' else 'K')
+            art.label(c, "YOU PLAY ${if (flipped) "BLACK" else "WHITE"}", w * .37f, h * .908f, w * .038f, GothicArt.GLOW, bold = true, left = true)
+        }
         c.restoreToCount(layer)
     }
 
@@ -786,7 +893,7 @@ private class ChessView : View(AppContextHolder.context) {
         if (screen == "BOARD" && unlockShown != null && SystemClock.uptimeMillis() > unlockSince) {
             // A tap skips the reward card and lets the game go on.
             unlockShown = null; unlockBurst = false
-            if (!pos.white && activeSearch == null) scheduleAiTurn()
+            if (!human(pos.white) && activeSearch == null) scheduleAiTurn()
             return true
         }
         if (screen == "COLLECTION" && openingDetail >= 0) { openingDetail = -1; sounds.play("click"); return true }
@@ -802,14 +909,30 @@ private class ChessView : View(AppContextHolder.context) {
                 if (rect.contains(e.x, e.y)) {
                     sounds.play("click")
                     if (name.startsWith("OPENING_")) openingDetail = name.removePrefix("OPENING_").toInt()
+                    if (name.startsWith("RIVAL_")) {
+                        val rival = name.removePrefix("RIVAL_")
+                        if (Engines.find(rival) != null) opponent = rival else { opponent = ""; selectedAvatar = rival }
+                        savePreferences()
+                    }
+                    if (name.startsWith("LICENCE_")) showLicence(name.removePrefix("LICENCE_"))
                     when (name) {
-                        "PLAY NOW" -> { resetGame(); screen = "BOARD"; startGameIntro() }
-                        "CONTINUE" -> { screen = "BOARD"; scheduleAiTurn() }
+                        "PLAY NOW" -> startGame()
+                        "CONTINUE" -> { screen = "BOARD"; clock.setSpeed(if (watching) watchSpeed else 1, SystemClock.uptimeMillis()); scheduleAiTurn() }
                         "PRACTICE" -> screen = "PRACTICE"
                         "PRACTICE_LEVEL_0" -> { difficulty = 0; savePreferences() }
                         "PRACTICE_LEVEL_1" -> { difficulty = 1; savePreferences() }
                         "PRACTICE_LEVEL_2" -> { difficulty = 2; savePreferences() }
-                        "START_PRACTICE" -> { resetGame(); screen = "BOARD"; startGameIntro() }
+                        "START_PRACTICE" -> startGame()
+                        "TOURNAMENT" -> screen = "TOURNAMENT"
+                        "SETUP_KIND" -> setupCup = !setupCup
+                        "SETUP_SIZE" -> setupSize = when (setupSize) { 4 -> 8; 8 -> 99; else -> 4 }
+                        "SETUP_MODE" -> setupJoin = !setupJoin
+                        "SETUP_START" -> { tournament = Tournament.create(setupCup, tournamentField()); tournamentMatch = null; savePreferences() }
+                        "NEXT_MATCH" -> startTournamentMatch()
+                        "END_TOURNAMENT" -> endTournament()
+                        "CREDITS" -> screen = "CREDITS"
+                        "BACK_SETTINGS" -> screen = "SETTINGS"
+                        "CLOCK" -> { clockEnabled = !clockEnabled; clock.stop(SystemClock.uptimeMillis()); savePreferences() }
                         "COLLECTION" -> { screen = "COLLECTION"; previewBoard = boardTheme; collectionNote = "" }
                         "SETTINGS" -> screen = "SETTINGS"
                         "BACK" -> { screen = "HOME"; startAvatarIntro() }
@@ -848,9 +971,9 @@ private class ChessView : View(AppContextHolder.context) {
             resultRects.forEach { (name, rect) ->
                 if (rect.contains(e.x, e.y)) {
                     when (name) {
-                        "REMATCH" -> {
-                            resetGame(); startGameIntro()
-                        }
+                        "REMATCH" -> startGame()
+                        "NEXT MATCH" -> startTournamentMatch()
+                        "TOURNAMENT" -> { goHome(); screen = "TOURNAMENT" }
                         "HOME" -> goHome()
                     }
                     invalidate()
@@ -864,7 +987,7 @@ private class ChessView : View(AppContextHolder.context) {
                 cancelPendingAiTurn()
                 if (history.size > 1) {
                     stopMoveEffects()
-                    val removed = ChessMoveRules.undoRemovalCount(history.map { it.white })
+                    val removed = ChessMoveRules.undoRemovalCount(history.map { human(it.white) })
                     repeat(removed) { history.removeAt(history.lastIndex) }
                     repeat(removed) { if (playedMoves.isNotEmpty()) playedMoves.removeAt(playedMoves.lastIndex) }
                     pos = history.last().copyDeep()
@@ -872,20 +995,25 @@ private class ChessView : View(AppContextHolder.context) {
                     lastMove = null
                     lastCapture = false
                     announcedOpening = openingName()
-                    message = "YOUR MOVE  •  WHITE"
+                    message = turnMessage(pos.white)
                     selected = -1
                     targets = emptyList()
                     saveGame()
+                    clock.stop(SystemClock.uptimeMillis())
+                    // With Black, taking everything back means the computer opens again.
+                    scheduleAiTurn()
                 }
             }
-            "NEW GAME" -> { resetGame(); startGameIntro() }
+            "NEW GAME" -> startGame()
+            "RESIGN" -> { cancelPendingAiTurn(); finish(topId, "YOU RESIGNED  •  ${title(topId)} WINS") }
+            "SPEED" -> { watchSpeed = when (watchSpeed) { 1 -> 10; 10 -> 30; else -> 1 }; clock.setSpeed(watchSpeed, SystemClock.uptimeMillis()); savePreferences(); restartSearch() }
             "HINT" -> {
-                if (pos.white && !gameFinished) {
+                if (human(pos.white) && !gameFinished) {
                     cancelPendingAiTurn()
                     selected = -1
                     targets = emptyList()
                     message = "$selectedAvatar IS THINKING…"
-                    requestMove { best ->
+                    requestMove(selectedAvatar) { best ->
                         selected = best.from
                         selectedAt = SystemClock.uptimeMillis()
                         targets = listOf(best)
@@ -895,28 +1023,25 @@ private class ChessView : View(AppContextHolder.context) {
                     }
                 }
             }
-            "LEVEL" -> { difficulty = (difficulty + 1) % 3; savePreferences(); message = "$selectedAvatar • " + listOf("EASY","NORMAL","HARD")[difficulty] }
+            "LEVEL" -> { difficulty = (difficulty + 1) % 3; savePreferences(); message = "${title(topId)} • " + listOf("EASY","NORMAL","HARD")[difficulty]; restartSearch() }
             "CLAIM" -> {
                 val occurrences = history.count { ChessRules.positionKey(it) == ChessRules.positionKey(pos) }
                 val threefold = ChessDrawRules.isThreefoldClaimable(occurrences)
                 val fiftyMove = ChessDrawRules.isFiftyMoveClaimable(pos.half)
                 if (threefold || fiftyMove) {
                     cancelPendingAiTurn()
-                    gameFinished = true
-                    saveGame()
-                    message = if (threefold) "DRAW CLAIMED • THREEFOLD REPETITION" else "DRAW CLAIMED • 50-MOVE RULE"
-                    startResultAnimation()
+                    finish("", if (threefold) "DRAW CLAIMED • THREEFOLD REPETITION" else "DRAW CLAIMED • 50-MOVE RULE")
                 } else {
                     message = "DRAW NOT AVAILABLE • NEED 3 REPETITIONS OR 50 MOVES"
                 }
             }
             "HOME" -> goHome()
         }; invalidate(); return true } }
-        if(!boardRect.contains(e.x,e.y) || !pos.white) return true
+        if(!boardRect.contains(e.x,e.y) || !human(pos.white)) return true
         val f=((e.x-boardRect.left)/(boardRect.width()/8)).toInt().coerceIn(0,7)
         val r=((e.y-boardRect.top)/(boardRect.height()/8)).toInt().coerceIn(0,7)
-        val sq=r*8+f; val p=pos.board[sq]
-        if(selected<0) { if(p!=' '&&p.isUpperCase()){selected=sq;selectedAt=SystemClock.uptimeMillis();targets=ChessRules.legal(pos).filter{it.from==sq}} }
+        val sq=seen(r*8+f); val p=pos.board[sq]; val own=p!=' '&&p.isUpperCase()==pos.white
+        if(selected<0) { if(own){selected=sq;selectedAt=SystemClock.uptimeMillis();targets=ChessRules.legal(pos).filter{it.from==sq}} }
         else {
             val m=targets.firstOrNull{it.to==sq}
             if(m!=null) {
@@ -927,7 +1052,7 @@ private class ChessView : View(AppContextHolder.context) {
                 } else {
                     completePlayerMove(m)
                 }
-            } else if(p!=' '&&p.isUpperCase()){selected=sq;selectedAt=SystemClock.uptimeMillis();targets=ChessRules.legal(pos).filter{it.from==sq}} else {selected=-1;targets= emptyList()}
+            } else if(own){selected=sq;selectedAt=SystemClock.uptimeMillis();targets=ChessRules.legal(pos).filter{it.from==sq}} else {selected=-1;targets= emptyList()}
         }
         invalidate(); return true
     }
@@ -1026,9 +1151,9 @@ private class ChessView : View(AppContextHolder.context) {
                 art.playButton(c, play, "PLAY", w, now, isPressed(play))
                 c.restore()
                 if (resumable) item("CONTINUE", "CONTINUE GAME", RectF(w * .20f, h * .698f, w * .80f, h * .752f), 1, false, .036f)
-                listOf("PRACTICE", "COLLECTION", "SETTINGS").forEachIndexed { index, name ->
-                    val x = w * (.10f + index * .29f)
-                    val r = RectF(x, h * .785f, x + w * .22f, h * .785f + w * .27f)
+                listOf("PRACTICE", "TOURNAMENT", "COLLECTION", "SETTINGS").forEachIndexed { index, name ->
+                    val x = w * (.045f + index * .235f)
+                    val r = RectF(x, h * .790f, x + w * .205f, h * .790f + w * .25f)
                     rects[name] = r
                     val rise = easeOut((age - 120L - index * 70L) / 340f)
                     c.save(); c.translate(0f, (1f - rise) * w * .4f)
@@ -1037,14 +1162,47 @@ private class ChessView : View(AppContextHolder.context) {
                 }
             }
             "PRACTICE" -> {
-                heading("PRACTICE", "CHOOSE YOUR CHALLENGE")
-                art.guardian(c, selectedAvatar, w / 2f, h * .28f, w * .15f, now)
-                listOf("EASY", "NORMAL", "HARD").forEachIndexed { index, level ->
-                    val top = h * .42f + index * h * .095f
-                    item("PRACTICE_LEVEL_$index", level + if (difficulty == index) "  •  SELECTED" else "", RectF(w * .11f, top, w * .89f, top + h * .072f), index, difficulty == index)
+                heading("PRACTICE", "CHOOSE YOUR RIVAL")
+                val rivals = listOf(GothicArt.QUEEN, GothicArt.KING) + installedEngines
+                rivals.forEachIndexed { index, id ->
+                    val x = w * (.05f + index % 3 * .31f); val y = h * (.185f + index / 3 * .1f)
+                    val r = RectF(x, y, x + w * .28f, y + h * .092f)
+                    rects["RIVAL_$id"] = r
+                    val chosen = id == chosenOpponent()
+                    art.panel(c, r, w, active = chosen || isPressed(r))
+                    art.guardian(c, id, r.left + w * .062f, r.centerY() - h * .004f, w * .040f, now, chosen)
+                    art.label(c, title(id), r.left + w * .118f, r.centerY() + h * .001f, w * .029f, if (chosen) GothicArt.GLOW else GothicArt.IVORY, w * .150f, bold = true, left = true)
+                    art.label(c, Engines.find(id)?.let { "ENGINE ${it.version}" } ?: "RULER", r.left + w * .118f, r.centerY() + h * .019f, w * .022f, GothicArt.MUTED, w * .150f, left = true)
                 }
-                item("START_PRACTICE", "START PRACTICE", RectF(w * .11f, h * .735f, w * .89f, h * .815f), 3, true, .045f)
+                val levels = h * .625f
+                art.label(c, when {
+                    opponent.isEmpty() -> "A FAIR FIGHT FOR MOST PLAYERS"
+                    difficulty == 2 -> "FULL STRENGTH  •  STRONGER THAN ANY HUMAN"
+                    else -> "EVEN ON ${listOf("EASY", "NORMAL")[difficulty]} AN ENGINE IS A STRONG PLAYER"
+                }, w / 2f, levels - h * .012f, w * .028f, GothicArt.GOLD, w * .9f, bold = true)
+                listOf("EASY", "NORMAL", "HARD").forEachIndexed { index, level ->
+                    val x = w * (.05f + index * .31f)
+                    val r = RectF(x, levels, x + w * .28f, levels + h * .058f)
+                    rects["PRACTICE_LEVEL_$index"] = r
+                    art.button(c, r, level, w, now, difficulty == index, isPressed(r), .034f, gems = false)
+                }
+                item("START_PRACTICE", "START  •  10 MINUTES EACH".takeIf { clockEnabled } ?: "START", RectF(w * .11f, h * .725f, w * .89f, h * .805f), 3, true, .042f)
                 item("BACK", "BACK TO HOME", back, 4, size = .034f)
+            }
+            "TOURNAMENT" -> drawTournament(c, w, h, now, rects, ::heading) { name, label, rect, order, active, size -> item(name, label, rect, order, active, size) }
+            "CREDITS" -> {
+                heading("ENGINES", "TAP ONE FOR ITS LICENCE AND SOURCE CODE")
+                Engines.all.forEachIndexed { index, engine ->
+                    val top = h * (.18f + index * .066f)
+                    val r = RectF(w * .06f, top, w * .94f, top + h * .060f)
+                    rects["LICENCE_${engine.id}"] = r
+                    art.panel(c, r, w, active = isPressed(r))
+                    art.guardian(c, engine.id, r.left + w * .070f, r.centerY(), w * .034f, now, false)
+                    art.label(c, "${engine.title} ${engine.version}", r.left + w * .14f, r.centerY() - h * .003f, w * .034f, GothicArt.IVORY, w * .45f, bold = true, left = true)
+                    art.label(c, "By ${engine.author}", r.left + w * .14f, r.centerY() + h * .017f, w * .025f, GothicArt.MUTED, w * .50f, left = true)
+                    art.label(c, engine.licence, r.right - w * .10f, r.centerY() + w * .010f, w * .028f, GothicArt.GOLD, w * .16f, bold = true)
+                }
+                item("BACK_SETTINGS", "BACK", back, 4, size = .034f)
             }
             "COLLECTION" -> {
                 heading("COLLECTION", "${unlockedOpenings.size} OF ${Openings.all.size} OPENINGS UNLOCKED")
@@ -1086,10 +1244,12 @@ private class ChessView : View(AppContextHolder.context) {
                     "DIFFICULTY" to "LEVEL  •  ${listOf("EASY", "NORMAL", "HARD")[difficulty]}",
                     "VOICE" to "OPENING VOICE  •  ${if (voiceAnnouncements) "ON" else "OFF"}",
                     "MUSIC" to "MUSIC  •  ${if (musicEnabled) "ON" else "OFF"}",
-                    "SOUND" to "GAME SOUND  •  ${if (soundEffects) "ON" else "OFF"}"
+                    "SOUND" to "GAME SOUND  •  ${if (soundEffects) "ON" else "OFF"}",
+                    "CLOCK" to "MATCH CLOCK  •  ${if (clockEnabled) "10 MINUTES" else "OFF"}",
+                    "CREDITS" to "ENGINES AND LICENCES"
                 ).forEachIndexed { index, (name, label) ->
-                    val top = h * .30f + index * h * .115f
-                    item(name, label, RectF(w * .11f, top, w * .89f, top + h * .085f), index)
+                    val top = h * .205f + index * h * .102f
+                    item(name, label, RectF(w * .11f, top, w * .89f, top + h * .080f), index)
                 }
                 item("BACK", "BACK TO HOME", back, 3, size = .034f)
             }
@@ -1097,32 +1257,142 @@ private class ChessView : View(AppContextHolder.context) {
         homeRects = rects
     }
 
+    /** Set-up of a new tournament, or the table and next game of the one in progress. */
+    private fun drawTournament(c: Canvas, w: Float, h: Float, now: Long, rects: MutableMap<String, RectF>, heading: (String, String) -> Unit,
+                               item: (String, String, RectF, Int, Boolean, Float) -> Unit) {
+        val back = RectF(w * .22f, h * .875f, w * .78f, h * .935f)
+        val event = tournament
+        if (event == null) {
+            heading("TOURNAMENT", "EVERY MATCH: 10 MINUTES EACH")
+            val field = if (setupJoin) installedEngines.size + 3 else installedEngines.size
+            val players = min(setupSize, field)
+            art.guardian(c, if (setupJoin) Engines.YOU else installedEngines.firstOrNull() ?: GothicArt.KING, w / 2f, h * .27f, w * .14f, now)
+            val games = if (setupCup) players - 1 else players * (players - 1) / 2
+            item("SETUP_KIND", if (setupCup) "CUP  •  LOSER IS OUT" else "LEAGUE  •  ALL MEET ALL", RectF(w * .09f, h * .385f, w * .91f, h * .455f), 0, false, .036f)
+            item("SETUP_MODE", if (setupJoin) "YOU JOIN IN" else "ENGINES ONLY  •  WATCH", RectF(w * .09f, h * .475f, w * .91f, h * .545f), 1, false, .036f)
+            item("SETUP_SIZE", "$players PLAYERS  •  $games MATCHES", RectF(w * .09f, h * .565f, w * .91f, h * .635f), 2, false, .036f)
+            if (setupJoin) item("DIFFICULTY", "RIVALS AGAINST YOU  •  ${listOf("EASY", "NORMAL", "HARD")[difficulty]}", RectF(w * .09f, h * .655f, w * .91f, h * .725f), 3, false, .032f)
+            else art.label(c, "ENGINES PLAY AT FULL STRENGTH, 10× AND 30× SPEED POSSIBLE", w / 2f, h * .695f, w * .027f, GothicArt.MUTED, w * .9f, bold = true)
+            if (players >= 3) item("SETUP_START", "START TOURNAMENT", RectF(w * .09f, h * .765f, w * .91f, h * .845f), 4, true, .045f)
+            else art.label(c, "THIS BUILD HAS NO ENGINES", w / 2f, h * .81f, w * .034f, GothicArt.FLAME, w * .9f, bold = true)
+            item("BACK", "BACK TO HOME", back, 5, false, .034f)
+            return
+        }
+        val next = event.next
+        heading(if (event.cup) "CUP" else "LEAGUE", if (next == null) "FINISHED" else event.roundTitle(next.round) + "  •  MATCH ${event.matches.count { it.played && it.result != "BYE" } + 1}")
+        val top = h * .185f
+        if (event.cup) {
+            // The latest round; a drawn cup game sends Black through.
+            val round = event.matches.filter { it.round == event.round }
+            val row = h * .066f
+            round.take(8).forEachIndexed { index, match ->
+                val r = RectF(w * .05f, top + index * row, w * .95f, top + index * row + row * .88f)
+                art.panel(c, r, w, active = match === next)
+                val bye = match.result == "BYE"
+                fun name(id: String, x: Float, out: Boolean) = art.label(c, title(id), x, r.centerY() + w * .012f, w * .034f, if (out) GothicArt.MUTED else if (id == Engines.YOU) GothicArt.GLOW else GothicArt.IVORY, w * .205f, bold = true)
+                art.guardian(c, match.white, r.left + w * .060f, r.centerY(), w * .032f, now, false)
+                name(match.white, w * .27f, match.played && match.advances() != match.white)
+                art.label(c, if (bye) "BYE" else match.result.ifEmpty { "VS" }, w / 2f, r.centerY() + w * .011f, w * .032f, GothicArt.GOLD, bold = true)
+                if (!bye) {
+                    name(match.black, w * .73f, match.played && match.advances() != match.black)
+                    art.guardian(c, match.black, r.right - w * .060f, r.centerY(), w * .032f, now, false)
+                }
+            }
+            art.label(c, "WHITE LEFT, BLACK RIGHT  •  A DRAW SENDS BLACK THROUGH", w / 2f, top + min(round.size, 8) * row + h * .018f, w * .025f, GothicArt.MUTED, w * .9f)
+        } else {
+            val table = event.standings()
+            val row = h * .0365f
+            art.panel(c, RectF(w * .05f, top - h * .006f, w * .95f, top + (table.size + 1) * row + h * .008f), w)
+            fun cell(value: String, x: Float, y: Float, color: Int, left: Boolean = false, size: Float = .030f, room: Float = .34f) = art.label(c, value, w * x, y, w * size, color, w * room, bold = true, left = left)
+            val head = top + row * .70f
+            for ((value, x) in listOf("W" to .60f, "D" to .69f, "L" to .78f, "POINTS" to .885f)) cell(value, x, head, GothicArt.MUTED, size = .024f)
+            table.forEachIndexed { index, line ->
+                val y = head + (index + 1) * row
+                val color = if (line.name == Engines.YOU) GothicArt.GLOW else GothicArt.IVORY
+                cell("${index + 1}", .10f, y, GothicArt.GOLD)
+                art.guardian(c, line.name, w * .165f, y - w * .010f, w * .020f, now, false)
+                cell(title(line.name), .215f, y, color, left = true)
+                cell("${line.wins}", .60f, y, color); cell("${line.draws}", .69f, y, color); cell("${line.losses}", .78f, y, color)
+                cell(if (line.points % 1f == 0f) "${line.points.toInt()}" else "${line.points}", .885f, y, GothicArt.GOLD, size = .034f)
+            }
+        }
+        val champion = event.champion
+        if (champion != null) {
+            art.crown(c, w / 2f, h * .690f, w * .035f)
+            art.label(c, "${title(champion)} ${if (champion == Engines.YOU) "ARE" else "IS"} THE CHAMPION", w / 2f, h * .738f, w * .046f, GothicArt.GLOW, w * .86f, heading = true, metal = true)
+            item("END_TOURNAMENT", "NEW TOURNAMENT", RectF(w * .09f, h * .765f, w * .91f, h * .840f), 1, true, .042f)
+        } else if (next != null) {
+            val mine = human(next)
+            art.label(c, "${title(next.white)}  VS  ${title(next.black)}", w / 2f, h * .727f, w * .036f, if (mine) GothicArt.GLOW else GothicArt.IVORY, w * .9f, bold = true)
+            item("NEXT_MATCH", if (mine) "PLAY YOUR MATCH" else "WATCH NEXT MATCH", RectF(w * .09f, h * .742f, w * .91f, h * .812f), 1, true, .042f)
+            item("END_TOURNAMENT", "END THIS TOURNAMENT", RectF(w * .26f, h * .822f, w * .74f, h * .866f), 2, false, .026f)
+        }
+        item("BACK", "BACK TO HOME", back, 3, false, .034f)
+    }
+
     private fun statusMessage(position: Position): String {
         val moves = ChessRules.legal(position)
         if (moves.isEmpty()) {
-            startResultAnimation()
-            gameFinished = true
-            if (!ChessRules.inCheck(position)) return "STALEMATE • DRAW"
-            return if (position.white) "CHECKMATE • $selectedAvatar WINS" else "CHECKMATE • YOU WIN"
+            if (!ChessRules.inCheck(position)) return finish("", "STALEMATE • DRAW")
+            val winner = idOf(!position.white)
+            return finish(winner, "CHECKMATE • " + wins(winner))
         }
-        if (ChessRules.insufficientMaterial(position)) {
-            startResultAnimation()
-            gameFinished = true
-            return "DRAW • INSUFFICIENT MATERIAL"
-        }
-        if (ChessDrawRules.isSeventyFiveMoveDraw(position.half)) {
-            startResultAnimation()
-            gameFinished = true
-            return "DRAW • 75-MOVE RULE"
-        }
+        if (ChessRules.insufficientMaterial(position)) return finish("", "DRAW • INSUFFICIENT MATERIAL")
+        if (ChessDrawRules.isSeventyFiveMoveDraw(position.half)) return finish("", "DRAW • 75-MOVE RULE")
         val key = ChessRules.positionKey(position)
-        if (ChessDrawRules.isFivefoldRepetition(history.count { ChessRules.positionKey(it) == key })) {
-            startResultAnimation()
-            gameFinished = true
-            return "DRAW • FIVEFOLD REPETITION"
+        val occurrences = history.count { ChessRules.positionKey(it) == key }
+        if (ChessDrawRules.isFivefoldRepetition(occurrences)) return finish("", "DRAW • FIVEFOLD REPETITION")
+        // Between two engines nobody can claim, so the usual engine-match rules apply.
+        if (watching && ChessDrawRules.isThreefoldClaimable(occurrences)) return finish("", "DRAW • THREEFOLD REPETITION")
+        if (watching && ChessDrawRules.isFiftyMoveClaimable(position.half)) return finish("", "DRAW • 50-MOVE RULE")
+        if (ChessRules.inCheck(position)) return if (human(position.white)) "CHECK • YOUR KING" else "CHECK • ${title(idOf(position.white))} KING"
+        return turnMessage(position.white)
+    }
+
+    private fun turnMessage(white: Boolean): String {
+        val color = if (white) "WHITE" else "BLACK"
+        return if (human(white)) "YOUR MOVE  •  $color" else "${title(idOf(white))} • $color TO MOVE"
+    }
+
+    private fun wins(id: String) = if (id == Engines.YOU) "YOU WIN" else "${title(id)} WINS"
+
+    /** Ends the game; an empty [winner] means a draw. A tournament game is entered in the table at once. */
+    private fun finish(winner: String, text: String): String {
+        if (gameFinished) return text
+        gameFinished = true
+        winnerId = winner
+        message = text
+        clock.stop(SystemClock.uptimeMillis())
+        selected = -1; targets = emptyList(); hintMove = null; promotionMove = null
+        prize = 0
+        val match = tournamentMatch
+        val event = tournament
+        if (match != null && event != null && event.next === match) {
+            event.record(match, if (winner.isEmpty()) "1/2" else if (winner == match.white) "1-0" else "0-1")
+            if (winner == Engines.YOU) prize = MATCH_PRIZE + if (event.champion == Engines.YOU) event.players.size * TITLE_PRIZE else 0
+            else if (event.champion == Engines.YOU) prize = event.players.size * TITLE_PRIZE
+            crowns += prize
+            savePreferences()
         }
-        if (ChessRules.inCheck(position)) return if (position.white) "CHECK • YOUR KING" else "CHECK • $selectedAvatar KING"
-        return if (position.white) "YOUR MOVE  •  WHITE" else "$selectedAvatar • BLACK TO MOVE"
+        saveGame()
+        startResultAnimation()
+        if (watching && event?.next?.let { !human(it) } == true) {
+            // Engine matches follow each other without a tap.
+            val finished = match
+            postDelayed({ if (visible && gameFinished && screen == "BOARD" && tournamentMatch === finished) startTournamentMatch() }, 7000L)
+        }
+        return text
+    }
+
+    private fun human(match: Match) = match.white == Engines.YOU || match.black == Engines.YOU
+
+    /** Time is over: a loss, unless the other side has nothing left to mate with. */
+    private fun flagFell(white: Boolean) {
+        cancelPendingAiTurn()
+        clock.stop(SystemClock.uptimeMillis())
+        val bare = pos.board.none { it != ' ' && it.isUpperCase() != white && it.lowercaseChar() != 'k' }
+        val winner = if (bare) "" else idOf(!white)
+        finish(winner, if (bare) "DRAW • TIME OUT, LONE KING" else "TIME OUT • " + wins(winner))
     }
 
     /** Slides the piece first; the impact effect plays when it lands. */
@@ -1144,7 +1414,7 @@ private class ChessView : View(AppContextHolder.context) {
         }
         moveProgress = 0f
         moveAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 300L
+            duration = if (hurried()) 90L else 300L
             addUpdateListener {
                 moveProgress = it.animatedValue as Float
                 if (moveProgress >= 1f && animatedMove != null) {
@@ -1170,19 +1440,19 @@ private class ChessView : View(AppContextHolder.context) {
         if (inCheckNow()) sounds.play("check") else if (banner?.since == landed) sounds.play("banner")
         if (capturedPiece != ' ') {
             val points = ChessTactics.points(capturedPiece)
-            floating.add(Floating(if (recapture) "RECAPTURE +$points" else "+$points", move.to, if (capturedPiece.isUpperCase()) GothicArt.FLAME else GothicArt.GLOW, landed))
+            floating.add(Floating(if (recapture) "RECAPTURE +$points" else "+$points", move.to, if (capturedPiece.isUpperCase() != flipped) GothicArt.FLAME else GothicArt.GLOW, landed))
             sounds.play(if (recapture) "recapture" else "capture")
             if (recapture) { slashSquare = move.to; slashSince = landed }
         }
         val cell = boardRect.width() / 8f
-        val x = boardRect.left + (move.to % 8 + .5f) * cell
-        val y = boardRect.top + (move.to / 8 + .5f) * cell
+        val x = boardRect.left + (seen(move.to) % 8 + .5f) * cell
+        val y = boardRect.top + (seen(move.to) / 8 + .5f) * cell
         if (capturedPiece != ' ') {
             val shards = if (capturedPiece.isUpperCase()) intArrayOf(0xfffff6e0.toInt(), 0xffe6c593.toInt(), 0xff8f6236.toInt())
                 else intArrayOf(0xff3d3535.toInt(), 0xff857a78.toInt(), GothicArt.GOLD)
             val heavy = capturedPiece.lowercaseChar() in "qr"
-            val cx = boardRect.left + (capturedSquare % 8 + .5f) * cell
-            val cy = boardRect.top + (capturedSquare / 8 + .5f) * cell
+            val cx = boardRect.left + (seen(capturedSquare) % 8 + .5f) * cell
+            val cy = boardRect.top + (seen(capturedSquare) / 8 + .5f) * cell
             fx.burst(cx, cy, cell, shards, if (heavy) 34 else 20, Effects.Kind.SHARD, if (heavy) 5f else 3.6f, 7f)
             fx.burst(cx, cy, cell, intArrayOf(GothicArt.FLAME, GothicArt.GLOW), 12, Effects.Kind.GLOW, 3f)
             shakeStart = SystemClock.uptimeMillis()
@@ -1210,26 +1480,79 @@ private class ChessView : View(AppContextHolder.context) {
     private fun cancelPendingAiTurn() {
         aiTurnRunnable?.let { removeCallbacks(it) }
         aiTurnRunnable = null
-        activeSearch?.cancel()
         activeSearch = null
+        stopSearch()
+        stopSearch = {}
+    }
+
+    /** Applies a new level or speed to an engine that is already thinking. */
+    private fun restartSearch() { if (!human(pos.white) && !gameFinished) scheduleAiTurn() }
+
+    private fun closeEngines() {
+        engines.values.forEach { it.close() }
+        engines.clear()
     }
 
     /** Searches off the UI thread; a result is dropped if the search was cancelled meanwhile. */
-    private fun requestMove(onMove: (Move) -> Unit) {
-        val engine = ChessEngine()
-        activeSearch = engine
+    private fun requestMove(who: String, onMove: (Move) -> Unit) {
+        val token = Any()
+        activeSearch = token
         val position = pos.copyDeep()
         val level = difficulty
+        val left = clock.left(position.white, SystemClock.uptimeMillis())
+        val speed = clock.speed
+        var prepare = {}
+        val search: () -> Move?
+        if (Engines.find(who) == null) {
+            val ruler = ChessEngine()
+            stopSearch = { ruler.cancel() }
+            // On a fast or nearly empty clock a ruler has to hurry too.
+            val most = if (timed) (left / speed / 30).coerceAtLeast(30L) else Long.MAX_VALUE
+            search = { ruler.chooseMove(position, level, min(ChessEngine.timeLimitFor(level), most)) }
+        } else {
+            engines.keys.filter { it != whiteId && it != blackId }.forEach { engines.remove(it)?.close() }
+            val engine = engines.getOrPut(who) { UciEngine(Engines.file(engineDirectory, who)) }
+            stopSearch = { engine.stop() }
+            prepare = { engine.prepare() }
+            val now = SystemClock.uptimeMillis()
+            // The program gets real time: a clock running ten times faster leaves a tenth of it.
+            fun budget(white: Boolean) = if (timed) clock.left(white, now) / clock.speed - ENGINE_MARGIN else ChessClock.START / 2
+            val timeLeft = budget(position.white)
+            val order = Engines.order(level, budget(true), budget(false), position.white, !watching)
+            val moves = playedMoves.toList()
+            search = {
+                val name = engine.bestMove(moves, order, timeLeft + 5_000L)
+                ChessRules.legal(position).firstOrNull { ChessRules.uci(it) == name }
+            }
+        }
         searchExecutor.execute {
-            val move = engine.chooseMove(position, level)
+            if (activeSearch !== token) return@execute
+            prepare()
+            val began = System.nanoTime()
+            val move = search()
+            val used = (System.nanoTime() - began) / 1_000_000L
             post {
-                if (activeSearch === engine) {
+                if (activeSearch === token) {
                     activeSearch = null
-                    if (move != null) onMove(move)
+                    // Only thinking costs time, not loading a program or drawing the screen.
+                    if (who == idOf(position.white) && clock.running) {
+                        clock.settle(position.white, left - used * speed)
+                        if (move != null && clock.left(position.white, 0L) <= 0L) { flagFell(position.white); return@post }
+                    }
+                    if (move != null) onMove(move) else if (Engines.find(who) != null) engineFailed(who)
                     invalidate()
                 }
             }
         }
+    }
+
+    /** An engine that crashes or gives an illegal move is started afresh once, then it forfeits the game. */
+    private fun engineFailed(who: String) {
+        engines.remove(who)?.close()
+        if (failedEngine != who) { failedEngine = who; scheduleAiTurn(); return }
+        failedEngine = ""
+        val winner = if (whiteId == who) blackId else whiteId
+        finish(winner, "${title(who)} DOES NOT RUN HERE • " + wins(winner))
     }
 
     private fun stopMoveEffects() {
@@ -1246,6 +1569,69 @@ private class ChessView : View(AppContextHolder.context) {
         comment = ""
     }
 
+    /** At the fastest setting, effects would hold the match up. */
+    private fun hurried() = watching && clock.speed >= 30
+
+    /** A new ordinary game: colours are drawn by lot. */
+    private fun startGame() {
+        tournamentMatch = null
+        val white = Random.nextBoolean()
+        whiteId = if (white) Engines.YOU else chosenOpponent()
+        blackId = if (white) chosenOpponent() else Engines.YOU
+        beginGame()
+    }
+
+    private fun startTournamentMatch() {
+        val match = tournament?.next ?: return
+        tournamentMatch = match
+        whiteId = match.white
+        blackId = match.black
+        beginGame()
+        // Engines left alone repeat themselves, so each of their matches starts from an opening drawn by lot.
+        if (watching) openingLine = Openings.all.random().moves
+        clock.setSpeed(if (watching) watchSpeed else 1, SystemClock.uptimeMillis())
+    }
+
+    private fun beginGame() {
+        resetGame()
+        screen = "BOARD"
+        startGameIntro()
+        scheduleAiTurn(INTRO_WAIT)
+    }
+
+    /** Who takes part, by the choices on the set-up screen. */
+    private fun tournamentField(): List<String> {
+        val rivals = (if (setupJoin) installedEngines + GothicArt.QUEEN + GothicArt.KING else installedEngines).shuffled()
+        return if (setupJoin) listOf(Engines.YOU) + rivals.take(setupSize - 1) else rivals.take(setupSize)
+    }
+
+    private fun endTournament() {
+        if (tournamentMatch != null) dropTournamentGame()
+        tournament = null
+        savePreferences()
+    }
+
+    /** Drops a tournament game together with its tournament. */
+    private fun dropTournamentGame() {
+        tournamentMatch = null
+        whiteId = Engines.YOU
+        blackId = chosenOpponent()
+        resetGame()
+    }
+
+    private fun showLicence(id: String) {
+        val engine = Engines.find(id) ?: return
+        val text = try { context.assets.open("licences/$id.txt").bufferedReader().use { it.readText() } } catch (_: java.io.IOException) { "" }
+        AlertDialog.Builder(context)
+            .setTitle("${engine.title} ${engine.version}")
+            .setMessage("By ${engine.author}\nLicence: ${engine.licence}\nSource code: ${engine.source}\n\n$text")
+            .setPositiveButton("CLOSE", null)
+            .setNeutralButton("SOURCE CODE") { _, _ ->
+                try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(engine.source))) } catch (_: ActivityNotFoundException) { }
+            }
+            .show()
+    }
+
     private fun resetGame() {
         cancelPendingAiTurn()
         stopMoveEffects()
@@ -1256,17 +1642,25 @@ private class ChessView : View(AppContextHolder.context) {
         gameFinished = false
         lastMove = null; lastCapture = false
         announcedOpening = ""
-        message = "YOUR MOVE  •  WHITE"
+        openingLine = emptyList()
+        failedEngine = ""
+        winnerId = ""
+        clock.reset()
+        clock.setSpeed(1, SystemClock.uptimeMillis())
+        message = turnMessage(true)
         saveGame()
     }
 
     private fun goHome() {
         cancelPendingAiTurn()
+        clock.stop(SystemClock.uptimeMillis())
+        saveGame()
+        closeEngines()
         stopMoveEffects()
         screen = "HOME"
         selected = -1
         targets = emptyList()
-        if (!gameFinished && pos.white) message = statusMessage(pos)
+        if (!gameFinished) message = statusMessage(pos)
         startAvatarIntro()
         invalidate()
     }
@@ -1275,6 +1669,7 @@ private class ChessView : View(AppContextHolder.context) {
     fun handleBack(): Boolean {
         if (screen == "HOME" || screen == "SPLASH") return false
         if (openingDetail >= 0) { openingDetail = -1; invalidate(); return true }
+        if (screen == "CREDITS") { screen = "SETTINGS"; invalidate(); return true }
         if (promotionMove != null) { promotionMove = null; selected = -1; targets = emptyList(); invalidate(); return true }
         goHome()
         return true
@@ -1283,16 +1678,32 @@ private class ChessView : View(AppContextHolder.context) {
     private fun canContinue() = !gameFinished && playedMoves.isNotEmpty()
 
     private fun saveGame() {
-        preferences.edit().putString("saved_game", if (canContinue()) playedMoves.joinToString(" ") else "").apply()
+        val now = SystemClock.uptimeMillis()
+        preferences.edit()
+            .putString("saved_game", if (canContinue()) playedMoves.joinToString(" ") else "")
+            .putString("saved_seats", "$whiteId,$blackId,${clock.left(true, now)},${clock.left(false, now)},${tournamentMatch != null}")
+            .apply()
     }
 
     /** Rebuilds an unfinished game by replaying its moves; an invalid save is ignored. */
     private fun restoreSavedGame() {
         val saved = preferences.getString("saved_game", "").orEmpty()
         if (saved.isEmpty()) return
+        // Games saved by older versions have no seats: the player was always White.
+        val seats = preferences.getString("saved_seats", "").orEmpty().split(",")
+        if (seats.size == 5) {
+            fun known(id: String) = id == Engines.YOU || id == GothicArt.QUEEN || id == GothicArt.KING || id in installedEngines
+            val match = tournament?.next
+            val inTournament = seats[4] == "true"
+            if (!known(seats[0]) || !known(seats[1]) || seats[0] == seats[1] || inTournament && (match?.white != seats[0] || match.black != seats[1])) return
+            whiteId = seats[0]
+            blackId = seats[1]
+            clock.reset(seats[2].toLongOrNull() ?: ChessClock.START, seats[3].toLongOrNull() ?: ChessClock.START)
+            tournamentMatch = if (inTournament) match else null
+        }
         for (name in saved.split(" ")) {
             val move = ChessRules.legal(pos).firstOrNull { ChessRules.uci(it) == name }
-            if (move == null) { resetGame(); return }
+            if (move == null) { dropTournamentGame(); return }
             playedMoves.add(name)
             pos = ChessRules.apply(pos, move)
             history.add(pos.copyDeep())
@@ -1320,7 +1731,9 @@ private class ChessView : View(AppContextHolder.context) {
         val previous = history.getOrNull(history.lastIndex - 1)
         recapture = lastCapture && previous != null && lastMove?.to == move.to && previous.board[move.to] != ' '
         val taken = if (!lastCapture) ' ' else if (pos.board[move.to] != ' ') pos.board[move.to] else 'p'
-        val mine = pos.white
+        val mover = idOf(pos.white)
+        val mine = mover == Engines.YOU
+        clock.stop(SystemClock.uptimeMillis())
         startMoveAnimation(move, shown)
         pos = ChessRules.apply(pos, move)
         lastMove = move
@@ -1332,17 +1745,18 @@ private class ChessView : View(AppContextHolder.context) {
         hintMove = null
         val tactic = ChessTactics.name(move, pos)
         val color = if (mine) GothicArt.GOLD else GothicArt.FLAME
-        val who = if (mine) GothicArt.PLAYER else selectedAvatar
-        val author = if (mine) "YOUR MOVE" else "$selectedAvatar STRIKES"
+        val author = if (mine) "YOUR MOVE" else "${title(mover)} STRIKES"
         pendingBanner = when {
-            message.startsWith("CHECKMATE") -> Banner("CHECKMATE", if (mine) "THE KING HAS FALLEN" else "$selectedAvatar WINS", if (mine) GothicArt.GLOW else GothicArt.FLAME, who)
+            hurried() -> null
+            message.startsWith("CHECKMATE") -> Banner("CHECKMATE", if (mine) "THE KING HAS FALLEN" else wins(mover), if (mine) GothicArt.GLOW else GothicArt.FLAME, mover)
             gameFinished -> null
-            tactic != null -> Banner(tactic, author, color, who)
-            message.startsWith("CHECK") -> Banner("CHECK", author, color, who)
+            tactic != null -> Banner(tactic, author, color, mover)
+            message.startsWith("CHECK") -> Banner("CHECK", author, color, mover)
             else -> null
         }
         comment = when {
-            gameFinished -> ""
+            // Only the rulers talk; engines show what they calculate instead.
+            gameFinished || watching || Engines.find(topId) != null -> ""
             tactic != null -> if (mine) "Clever. I did not see that." else if (tactic == "FORK") "Two threats, one move." else "Did you see it coming?"
             inCheckNow() -> if (mine) "My king feels the cold." else "Guard your king."
             recapture -> if (mine) "An even trade, then." else "I take back what is mine."
@@ -1354,17 +1768,40 @@ private class ChessView : View(AppContextHolder.context) {
         invalidate()
     }
 
-    private fun scheduleAiTurn() {
+    /** Gives the turn to whoever is to move: starts the clock, and the computer if it is its turn. */
+    private fun scheduleAiTurn(wait: Long = 0L) {
         cancelPendingAiTurn()
-        if (gameFinished || pos.white) return
+        if (gameFinished) return
+        val delay = when {
+            wait > 0L -> wait
+            hurried() -> 100L
+            // Leave time for the player's own effects before the reply starts.
+            unlockShown != null -> UNLOCK_TIME + 500L
+            pendingBanner != null -> 1450L
+            capturedPiece != ' ' -> 750L
+            else -> 400L
+        }
         val task = Runnable {
             aiTurnRunnable = null
-            val book = Openings.reply(playedMoves, unlockedOpenings)?.let { name -> ChessRules.legal(pos).firstOrNull { ChessRules.uci(it) == name } }
-            if (book != null) playMove(book) else requestMove { playMove(it) }
+            if (timed) clock.run(pos.white, SystemClock.uptimeMillis())
+            invalidate()
+            val book = if (watching) openingLine.getOrNull(playedMoves.size)?.takeIf { openingLine.subList(0, playedMoves.size) == playedMoves } else Openings.reply(playedMoves, unlockedOpenings)
+            val reply = book?.let { name -> ChessRules.legal(pos).firstOrNull { ChessRules.uci(it) == name } }
+            if (reply != null) answer(reply) else requestMove(idOf(pos.white)) { failedEngine = ""; answer(it) }
+        }
+        if (human(pos.white)) {
+            // The player's clock starts when the last move has landed, or after the opening scene.
+            removeCallbacks(clockStart)
+            if (timed) postDelayed(clockStart, if (wait > 0L) wait else 350L)
+            return
         }
         aiTurnRunnable = task
-        // Leave time for the player's own effects before the reply starts.
-        postDelayed(task, if (unlockShown != null) UNLOCK_TIME + 500L else if (pendingBanner != null) 1450L else if (capturedPiece != ' ') 750L else 400L)
+        postDelayed(task, delay)
+    }
+
+    private fun answer(move: Move) {
+        playMove(move)
+        scheduleAiTurn()
     }
 
     private fun openingName(): String = Openings.find(playedMoves)?.name.orEmpty()

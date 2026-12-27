@@ -16,8 +16,16 @@ This repository is an independent implementation, not a decompiled copy of the o
 ## Current prototype status
 The current Android prototype includes a dark gothic home screen with two animated crowned rulers, and custom Canvas-rendered ivory and black-gold chess pieces, capture-square and check warning rings, and a gameplay HOME control, plus an endgame result overlay with Victory / Game Over / Draw states, Rematch and Home actions, and 300 ms piece-movement animations for player and computer moves, animated capture bursts with sparks, and glowing promotion/castling effects and Collection / Settings placeholder pages, a playable 8×8 board, local computer opponent, opening-name display with optional offline text-to-speech, move hints, undo, castling, promotion choice, check/checkmate/stalemate messages, insufficient-material / 75-move / fivefold-repetition draw checks, and Easy / Normal / Hard search settings. Finished games lock board input. Move generation lives in `ChessEngine.kt` and is checked against published perft node counts. The computer opponent thinks on a background thread with a per-move time limit, and unfinished games are saved and can be resumed with CONTINUE. The current UI and AI are not yet a faithful recreation of the original game.
 
+## Engines, clock and tournaments
+Ten of the strongest open-source engines are bundled as separate programs: see [third_party/ENGINES.md](third_party/ENGINES.md) for versions, authors, licences and sources. `UciEngine.kt` runs them, `Engines.kt` lists them. An engine that is missing from a build is simply not offered, and one that fails twice forfeits its game.
+Colours are drawn by lot and the board turns round for Black. Every match gives each side ten minutes (`ChessClock.kt`; it can be switched off for ordinary games). Engines are charged only for thinking, stop when the app is hidden, and against a person use at most ten seconds per move.
+`Tournament.kt` holds cups and leagues, with the player or with engines only. Engine matches start from an opening drawn by lot, follow each other automatically and can run at 10 or 30 times speed.
+
 ## Build
-APK builds are intentionally manual while development continues. Open **Actions → Build Android APK → Run workflow** only when a test build is wanted, then download the `chess-heroz-debug-apk` artifact after a successful run.
+Open **Actions → Build Android APK → Run workflow**, then download the `chess-heroz-debug-apk` artifact. The first run also compiles and checks the engines, which takes much longer; later runs reuse them until `scripts/build_engines.sh` changes. The APK is for 64-bit ARM phones.
+Without `app/src/main/jniLibs` the app builds as a small version that has only LYRA and ORION.
+**Emulator check** installs the app on an Android emulator and lets three engines answer a move.
+Builds are signed with the public test key in `app/signing`, so a new build installs over the old one and keeps the progress. Use a private key for a store release.
 
 ## Assets and rights
 Do not redistribute proprietary assets extracted from the original APK unless you have the necessary rights or permission. The extracted material is treated as private reference; the game implementation will use original/replacement assets.
