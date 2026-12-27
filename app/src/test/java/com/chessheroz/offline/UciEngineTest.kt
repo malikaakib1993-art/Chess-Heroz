@@ -50,6 +50,18 @@ esac; done
         assertTrue((System.nanoTime() - start) / 1_000_000 < 8_000)
     }
 
+    @Test fun interruptedWaitReturnsNullAndRestoresInterruptFlag() {
+        val e = engine("interrupted", ":")
+        Thread.currentThread().interrupt()
+        try {
+            assertNull(e.bestMove(emptyList(), "go infinite", 10_000))
+            assertTrue(Thread.currentThread().isInterrupted)
+        } finally {
+            Thread.interrupted()
+            e.close()
+        }
+    }
+
     @Test fun ordersFitTheLevelAndTheClock() {
         assertEquals("go depth 1", Engines.order(0, 600_000, 600_000, true, true))
         assertEquals("go movetime 10000", Engines.order(2, 600_000, 9_000, true, true))
