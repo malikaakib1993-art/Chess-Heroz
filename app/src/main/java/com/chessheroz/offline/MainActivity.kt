@@ -425,7 +425,8 @@ private class ChessView : View(AppContextHolder.context) {
     private fun isPressed(r: RectF) = r.contains(pressX, pressY)
 
     private fun drawBoardScreen(c: Canvas, w: Float, h: Float, now: Long) {
-        art.background(c, width, height, now, .10f, false, GothicArt.Scene.MATCH)
+        // A living painted arena: slow ember drift and breathing crimson light keep the match cinematic.
+        art.background(c, width, height, now, .13f, true, GothicArt.Scene.MATCH)
         val size = min(w * .89f, h - w * .76f).coerceAtLeast(w * .5f)
         val offset = ((h - size - w * .76f) / 2f).coerceAtLeast(0f)
 
@@ -435,7 +436,22 @@ private class ChessView : View(AppContextHolder.context) {
         c.clipRect(0f, 0f, w, card.bottom + w * .062f)
         art.figure(c, topId, w * .56f, card.bottom + w * .062f - w * .375f, w * .50f, now, isThinking())
         c.restore()
-        art.panel(c, RectF(w * .12f, card.top + w * .015f, w * .69f, card.bottom - w * .010f), w)
+        val rivalTurn = idOf(pos.white) == topId && !gameFinished
+        val rivalPlate = RectF(w * .12f, card.top + w * .015f, w * .69f, card.bottom - w * .010f)
+        if (rivalTurn) {
+            bg.style = Paint.Style.FILL
+            bg.color = withAlpha(GothicArt.GLOW, .12f)
+            c.drawRoundRect(rivalPlate.left - w * .014f, rivalPlate.top - w * .014f,
+                rivalPlate.right + w * .014f, rivalPlate.bottom + w * .014f, w * .03f, w * .03f, bg)
+            val pulse = .55f + .45f * kotlin.math.sin(now / 360.0).toFloat()
+            bg.style = Paint.Style.STROKE
+            bg.strokeWidth = w * .0025f
+            bg.color = withAlpha(GothicArt.GOLD, .25f + .35f * pulse)
+            c.drawRoundRect(rivalPlate.left - w * .008f, rivalPlate.top - w * .008f,
+                rivalPlate.right + w * .008f, rivalPlate.bottom + w * .008f, w * .025f, w * .025f, bg)
+            bg.style = Paint.Style.FILL
+        }
+        art.panel(c, rivalPlate, w, active = rivalTurn)
         art.guardian(c, topId, w * .12f, card.centerY(), w * .080f, now, isThinking() && idOf(pos.white) == topId)
         val textLeft = w * .235f
         val textWidth = w * .40f
@@ -466,7 +482,17 @@ private class ChessView : View(AppContextHolder.context) {
         val strip = boardRect.bottom + w * .045f + offset * .25f
         val plate = RectF(w * .12f, strip + w * .020f, w * .96f, strip + w * .125f)
         val myTurn = idOf(pos.white) == bottomId && !gameFinished
-        if (myTurn) { bg.style = Paint.Style.FILL; bg.color = withAlpha(GothicArt.GLOW, .13f); c.drawRoundRect(plate.left - w * .012f, plate.top - w * .012f, plate.right + w * .012f, plate.bottom + w * .012f, w * .03f, w * .03f, bg) }
+        if (myTurn) {
+            val pulse = .55f + .45f * kotlin.math.sin(now / 360.0).toFloat()
+            bg.style = Paint.Style.FILL
+            bg.color = withAlpha(GothicArt.GLOW, .10f + .06f * pulse)
+            c.drawRoundRect(plate.left - w * .014f, plate.top - w * .014f, plate.right + w * .014f, plate.bottom + w * .014f, w * .03f, w * .03f, bg)
+            bg.style = Paint.Style.STROKE
+            bg.strokeWidth = w * .0025f
+            bg.color = withAlpha(GothicArt.GOLD, .25f + .35f * pulse)
+            c.drawRoundRect(plate.left - w * .008f, plate.top - w * .008f, plate.right + w * .008f, plate.bottom + w * .008f, w * .025f, w * .025f, bg)
+            bg.style = Paint.Style.FILL
+        }
         art.panel(c, plate, w)
         art.guardian(c, bottomId, w * .115f, plate.centerY(), w * .064f, now, watching && myTurn && isThinking())
         val nameWidth = min(art.width(title(bottomId), w * .042f), w * .22f)
