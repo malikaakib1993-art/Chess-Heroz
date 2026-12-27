@@ -1065,6 +1065,9 @@ private class ChessView : View(context = AppContextHolder.context) {
 
     private fun quiescence(s: Position, alphaStart: Int, beta: Int, remaining: Int): Int {
         val checked = inCheck(s)
+        if (remaining <= 0 && !checked) return evaluate(s)
+        val moves = legal(s)
+        if (moves.isEmpty()) return if (checked) -100000 else 0
         if (remaining <= 0) return evaluate(s)
         var alpha = alphaStart
         if (!checked) {
@@ -1072,8 +1075,6 @@ private class ChessView : View(context = AppContextHolder.context) {
             if (standPat >= beta) return beta
             if (standPat > alpha) alpha = standPat
         }
-        val moves = legal(s)
-        if (moves.isEmpty()) return if (checked) -100000 else 0
         val tactical = if (checked) moves else moves.filter {
             s.board[it.to] != ' ' || (s.board[it.from].lowercaseChar() == 'p' && it.to == s.ep) || it.promotion != ' '
         }
