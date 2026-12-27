@@ -1,0 +1,109 @@
+package com.chessheroz.offline
+
+/**
+ * Lightweight positional evaluation for the built-in engine.
+ * Scores are from White's perspective; positive values favour White.
+ */
+internal object ChessEvaluation {
+    private fun value(piece: Char): Int = when (piece.lowercaseChar()) {
+        'p' -> 100
+        'n' -> 320
+        'b' -> 335
+        'r' -> 500
+        'q' -> 900
+        'k' -> 20_000
+        else -> 0
+    }
+
+    fun whiteScore(board: CharArray): Int {
+        require(board.size == 64) { "A chess board must contain exactly 64 squares" }
+        var score = 0
+        val pawns = Array(2) { IntArray(8) }
+        val bishops = IntArray(2)
+        val rooks = Array(2) { mutableListOf<Int>() }
+        var nonPawnMaterial = 0
+
+        for (square in board.indices) {
+            val piece = board[square]
+            if (piece == ' ') continue
+            val side = if (piece.isUpperCase()) 0 else 1
+            val sign = if (side == 0) 1 else -1
+            val row = square / 8
+            val file = square % 8
+            val center = 7 - (kotlin.math.abs(3 - row) + kotlin.math.abs(3 - file))
+            val kind = piece.lowercaseChar()
+            score += sign * value(piece)
+            when (kind) {
+                'p' -> {
+                    pawns[side][file]++
+                    val advance = if (side == 0) 6 - row else row - 1
+                    score += sign * (advance * 7 + center * 2)
+                }
+                'n' -> { nonPawnMaterial += 320; score += sign * center * 7 }
+                'b' -> { nonPawnMaterial += 335; bishops[side]++; score += sign * center * 4 }
+                'r' -> { nonPawnMaterial += 500; rooks[side].add(file) }
+                'q' -> { nonPawnMaterial += 900; score += sign * center * 2 }
+                'k' -> Unit
+            }
+        }
+
+        for (side in 0..1) {
+            val sign = if (side == 0) 1 else -1
+            for (file in 0..7) {
+                val count = pawns[side][file]
+                if (count > 1) score -= sign * (count - 1) * 14
+                if (count > 0 && (file == 0 || pawns[side][file - 1] == 0) &&
+                    (file == 7 || pawns[side][file + 1] == 0)) {
+                    score -= sign * count * 12
+                }
+            }
+            if (bishops[side] >= 2) score += sign * 28
+            for (file in rooks[side]) {
+                val hasFriendlyPawn = pawns[side][file] > 0
+                val hasEnemyPawn = pawns[1 - side][file] > 0
+                if (!hasFriendlyPawn) score += sign * if (hasEnemyPawn) 10 else 18
+            }
+        }
+
+        // Reward passed pawns according to how close they are to promotion.
+        for (square in board.indices) {
+            val pawn = board[square]
+            if (pawn.lowercaseChar() != 'p') continue
+            val side = if (pawn.isUpperCase()) 0 else 1
+            val sign = if (side == 0) 1 else -1
+            val row = square / 8
+            val file = square % 8
+            var blockedByEnemyPawn = false
+            for (enemySquare in board.indices) {
+                if (board[enemySquare].lowercaseChar() != 'p' ||
+                    board[enemySquare].isUpperCase() == pawn.isUpperCase()) continue
+                val enemyRow = enemySquare / 8
+                val enemyFile = enemySquare % 8
+                val ahead = if (side == 0) enemyRow < row else enemyRow > row
+                if (ahead && kotlin.math.abs(enemyFile - file) <= 1) {
+                    blockedByEnemyPawn = true
+                    break
+                }
+            }
+            if (!blockedByEnemyPawn) {
+                val advance = if (side == 0) 6 - row else row - 1
+                score += sign * (12 + advance * advance * 3)
+            }
+        }
+
+        // In simplified positions the king should become an active piece.
+        if (nonPawnMaterial <= 2_600) {
+            for (square in board.indices) {
+                val king = board[square]
+                if (king.lowercaseChar() != 'k') continue
+                val side = if (king.isUpperCase()) 0 else 1
+                val sign = if (side == 0) 1 else -1
+                val row = square / 8
+                val file = square % 8
+                val centerDistance = kotlin.math.abs(3 - row) + kotlin.math.abs(3 - file)
+                score += sign * (6 - centerDistance) * 5
+            }
+        }
+        return score
+    }
+}
