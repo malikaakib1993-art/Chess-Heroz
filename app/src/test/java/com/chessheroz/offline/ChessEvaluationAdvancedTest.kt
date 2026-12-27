@@ -14,7 +14,7 @@ class ChessEvaluationAdvancedTest {
     }
 
     @Test fun isolatedPawnIsPenalized() {
-        val supported = board(60 to 'K', 4 to 'k', 28 to 'P', 26 to 'P')
+        val supported = board(60 to 'K', 4 to 'k', 28 to 'P', 27 to 'P')
         val isolated = board(60 to 'K', 4 to 'k', 28 to 'P', 10 to 'P')
         assertTrue(ChessEvaluation.whiteScore(supported) > ChessEvaluation.whiteScore(isolated))
     }
