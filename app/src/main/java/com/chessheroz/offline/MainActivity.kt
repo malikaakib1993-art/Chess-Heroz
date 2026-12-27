@@ -43,6 +43,7 @@ private class ChessView : View(context = AppContextHolder.context) {
     private var targets = emptyList<Move>()
     private var message = "YOUR MOVE  •  WHITE"
     private var difficulty = 1 // 0 Easy, 1 Normal, 2 Hard
+    private var gameFinished = false
     private var boardRect = RectF()
     private var buttonRects = emptyMap<String, RectF>()
     private val glyph = mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",
@@ -150,17 +151,18 @@ private class ChessView : View(context = AppContextHolder.context) {
                     } while (history.size > 1 && !history.last().white)
                     repeat(removed) { if (playedMoves.isNotEmpty()) playedMoves.removeAt(playedMoves.lastIndex) }
                     pos = history.last().copyDeep()
+                    gameFinished = false
                     announcedOpening = openingName()
                     message = "YOUR MOVE  •  WHITE"
                     selected = -1
                     targets = emptyList()
                 }
             }
-            "NEW GAME" -> { pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); message="YOUR MOVE  •  WHITE" }
+            "NEW GAME" -> { pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); gameFinished=false; message="YOUR MOVE  •  WHITE" }
             "HINT" -> { val moves=legal(pos); val best=moves.maxByOrNull{scoreMove(pos,it)}; if(best!=null){selected=best.from;targets=moves.filter{it.from==best.from};message="GOLDEN PATH • TRY A HIGHLIGHTED SQUARE"} }
             "LEVEL" -> { difficulty = (difficulty + 1) % 3; message = "CAISSA • " + listOf("EASY","NORMAL","HARD")[difficulty] }
         }; invalidate(); return true } }
-        if(!boardRect.contains(e.x,e.y)||!pos.white) return true
+        if(gameFinished || !boardRect.contains(e.x,e.y) || !pos.white) return true
         val f=((e.x-boardRect.left)/(boardRect.width/8)).toInt().coerceIn(0,7)
         val r=((e.y-boardRect.top)/(boardRect.height/8)).toInt().coerceIn(0,7)
         val sq=r*8+f; val p=pos.board[sq]
@@ -185,11 +187,41 @@ private class ChessView : View(context = AppContextHolder.context) {
         invalidate(); return true
     }
 
+    private fun positionKey(position: Position): String =
+        position.board.concatToString() + "|" + position.white + "|" + position.castle + "|" + position.ep
+
+    private fun insufficientMaterial(position: Position): Boolean {
+        val pieces = position.board.filter { it != ' ' && it.lowercaseChar() != 'k' }
+        if (pieces.isEmpty()) return true
+        if (pieces.any { it.lowercaseChar() in listOf('p', 'q', 'r') }) return false
+        if (pieces.size == 1 && pieces[0].lowercaseChar() in listOf('b', 'n')) return true
+        val bishops = position.board.indices.filter { position.board[it].lowercaseChar() == 'b' }
+        if (bishops.size == pieces.size && bishops.isNotEmpty()) {
+            val squareColors = bishops.map { (it / 8 + it % 8) % 2 }.toSet()
+            return squareColors.size == 1
+        }
+        return false
+    }
+
     private fun statusMessage(position: Position): String {
         val moves = legal(position)
         if (moves.isEmpty()) {
+            gameFinished = true
             if (!inCheck(position)) return "STALEMATE • DRAW"
             return if (position.white) "CHECKMATE • CAISSA WINS" else "CHECKMATE • YOU WIN"
+        }
+        if (insufficientMaterial(position)) {
+            gameFinished = true
+            return "DRAW • INSUFFICIENT MATERIAL"
+        }
+        if (position.half >= 150) {
+            gameFinished = true
+            return "DRAW • 75-MOVE RULE"
+        }
+        val key = positionKey(position)
+        if (history.count { positionKey(it) == key } >= 5) {
+            gameFinished = true
+            return "DRAW • FIVEFOLD REPETITION"
         }
         if (inCheck(position)) return if (position.white) "CHECK • YOUR KING" else "CHECK • CAISSA KING"
         return if (position.white) "YOUR MOVE  •  WHITE" else "CAISSA • BLACK TO MOVE"
@@ -204,9 +236,9 @@ private class ChessView : View(context = AppContextHolder.context) {
         targets = emptyList()
         message = statusMessage(pos)
         invalidate()
-        if (!pos.white && legal(pos).isNotEmpty()) {
+        if (!gameFinished && !pos.white && legal(pos).isNotEmpty()) {
             postDelayed({
-                if (!pos.white && legal(pos).isNotEmpty()) {
+                if (!gameFinished && !pos.white && legal(pos).isNotEmpty()) {
                     val ai = chooseAi(pos)
                     playedMoves.add(uci(ai))
                     pos = apply(pos, ai)
