@@ -24,3 +24,4 @@ Do not redistribute proprietary assets extracted from the original APK unless yo
 
 - Gameplay identity follows the selected avatar: the board header, check/checkmate messages, and AI turn label show CAISSA or NATALIA consistently.
 - Starting a match now plays a short character entrance cut-in: the selected Caissa/Natalia emblem scales in over a dark gold-ring backdrop before the board is revealed.
+- The board now displays subtle algebraic coordinates (a–h and 1–8) along its edges for easier move reading.
