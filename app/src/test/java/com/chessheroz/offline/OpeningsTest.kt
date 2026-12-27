@@ -29,6 +29,11 @@ class OpeningsTest {
         assertEquals("1. d4 Nf6  2. c4 e6  3. Nc3 Bb4", Openings.notation(Openings.all.first { it.name == "NIMZO-INDIAN DEFENCE" }))
     }
 
+    @Test fun notationMarksEnPassantCaptures() {
+        val enPassant = Opening("EN PASSANT TEST", moves("e2e4 a7a6 e4e5 d7d5 e5d6"))
+        assertEquals("1. e4 a6  2. e5 d5  3. exd6", Openings.notation(enPassant))
+    }
+
     @Test fun everyOpeningCanBeReachedAgainstTheBook() {
         // The player follows a line as White; the book must be able to answer with every Black move in it.
         for (opening in Openings.all) for (ply in 1 until opening.moves.size step 2) {
