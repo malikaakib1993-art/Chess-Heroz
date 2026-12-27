@@ -820,7 +820,7 @@ private class ChessView : View(context = AppContextHolder.context) {
             text.color = muted
             text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             text.textSize = w * 0.032f
-            c.drawText("CHOOSE YOUR CAISSA CHALLENGE", w / 2, h * 0.32f, text)
+            c.drawText("CHOOSE YOUR $selectedAvatar CHALLENGE", w / 2, h * 0.32f, text)
             val levels = listOf("EASY", "NORMAL", "HARD")
             levels.forEachIndexed { index, level ->
                 val top = h * .39f + index * h * .105f
@@ -952,7 +952,7 @@ private class ChessView : View(context = AppContextHolder.context) {
             text.textSize = w * 0.075f
             c.drawText("SETTINGS", w / 2, h * 0.27f, text)
             val options = listOf(
-                "DIFFICULTY" to "CAISSA LEVEL  •  ${listOf("EASY","NORMAL","HARD")[difficulty]}",
+                "DIFFICULTY" to "$selectedAvatar LEVEL  •  ${listOf("EASY","NORMAL","HARD")[difficulty]}",
                 "VOICE" to "OPENING VOICE  •  ${if (voiceAnnouncements) "ON" else "OFF"}",
                 "SOUND" to "GAME SOUND  •  ${if (soundEffects) "ON" else "OFF"}",
                 "BACK" to "BACK TO HOME"
