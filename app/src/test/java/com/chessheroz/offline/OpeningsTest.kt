@@ -21,6 +21,10 @@ class OpeningsTest {
         assertEquals("KING'S GAMBIT ACCEPTED", Openings.find(moves("e2e4 e7e5 f2f4 e5f4 g1f3"))?.name)
         assertEquals("NIMZO-INDIAN DEFENCE", Openings.find(moves("d2d4 g8f6 c2c4 e7e6 b1c3 f8b4"))?.name)
         assertEquals("ENGLISH OPENING", Openings.find(moves("c2c4"))?.name)
+        assertEquals("RUY LOPEZ EXCHANGE", Openings.find(moves("e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5c6 d7c6"))?.name)
+        assertEquals("SICILIAN SVESHNIKOV", Openings.find(moves("e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g8f6 b1c3 e7e5"))?.name)
+        assertEquals("KING'S INDIAN SAMISCH", Openings.find(moves("d2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 f2f3"))?.name)
+        assertEquals("POLISH OPENING", Openings.find(moves("b2b4"))?.name)
         assertNull(Openings.find(moves("a2a3 e7e5")))
     }
 
