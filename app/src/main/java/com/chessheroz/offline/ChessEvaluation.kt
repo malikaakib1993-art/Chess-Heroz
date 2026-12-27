@@ -15,6 +15,19 @@ internal object ChessEvaluation {
         else -> 0
     }
 
+    internal fun isolatedPawnPenalty(pawnsByFile: IntArray, file: Int): Int {
+        require(pawnsByFile.size == 8) { "Pawn file counts must contain exactly 8 files" }
+        require(file in 0..7) { "File must be between 0 and 7" }
+        val count = pawnsByFile[file]
+        if (count <= 0) return 0
+        val left = file > 0 && pawnsByFile[file - 1] > 0
+        val right = file < 7 && pawnsByFile[file + 1] > 0
+        return if (!left && !right) count * 12 else 0
+    }
+
+    internal fun rookFileBonus(hasFriendlyPawn: Boolean, hasEnemyPawn: Boolean): Int =
+        if (hasFriendlyPawn) 0 else if (hasEnemyPawn) 10 else 18
+
     internal fun passedPawnBonus(board: CharArray, square: Int): Int {
         require(board.size == 64) { "A chess board must contain exactly 64 squares" }
         require(square in 0..63) { "Square must be between 0 and 63" }
@@ -73,16 +86,14 @@ internal object ChessEvaluation {
             for (file in 0..7) {
                 val count = pawns[side][file]
                 if (count > 1) score -= sign * (count - 1) * 14
-                if (count > 0 && (file == 0 || pawns[side][file - 1] == 0) &&
-                    (file == 7 || pawns[side][file + 1] == 0)) {
-                    score -= sign * count * 12
-                }
+                score -= sign * isolatedPawnPenalty(pawns[side], file)
             }
             if (bishops[side] >= 2) score += sign * 28
             for (file in rooks[side]) {
-                val hasFriendlyPawn = pawns[side][file] > 0
-                val hasEnemyPawn = pawns[1 - side][file] > 0
-                if (!hasFriendlyPawn) score += sign * if (hasEnemyPawn) 10 else 18
+                score += sign * rookFileBonus(
+                    hasFriendlyPawn = pawns[side][file] > 0,
+                    hasEnemyPawn = pawns[1 - side][file] > 0
+                )
             }
         }
 
