@@ -72,4 +72,22 @@ class ChessMoveRulesTest {
         assertTrue(ChessMoveRules.canCastle(board, false, true, 4) { false })
         assertTrue(ChessMoveRules.canCastle(board, false, false, 8) { false })
     }
+    @Test fun undoAfterPlayerMoveRemovesOnePly() {
+        assertEquals(1, ChessMoveRules.undoRemovalCount(listOf(true, false)))
+    }
+
+    @Test fun undoAfterAiReplyRemovesBothAiAndPlayerPlies() {
+        assertEquals(2, ChessMoveRules.undoRemovalCount(listOf(true, false, true)))
+    }
+
+    @Test fun undoNeverRemovesInitialPosition() {
+        assertEquals(0, ChessMoveRules.undoRemovalCount(listOf(true)))
+        assertEquals(0, ChessMoveRules.undoRemovalCount(emptyList()))
+    }
+
+    @Test fun undoAfterSeveralTurnsReturnsToPreviousWhiteTurn() {
+        assertEquals(2, ChessMoveRules.undoRemovalCount(listOf(true, false, true, false, true)))
+        assertEquals(1, ChessMoveRules.undoRemovalCount(listOf(true, false, true, false)))
+    }
+
 }
