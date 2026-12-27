@@ -35,6 +35,19 @@ class ChessClockTest {
         clock.stop(100); assertNull(clock.fallen(100))
     }
 
+    @Test fun resetAndSpeedRejectNegativeValues() {
+        val clock = ChessClock()
+        clock.reset(-10, 250)
+        assertEquals(0L, clock.left(true, 0))
+        assertEquals(250L, clock.left(false, 0))
+        clock.run(false, 0)
+        clock.setSpeed(0, 0)
+        assertEquals(250L, clock.left(false, 0))
+        assertEquals(249L, clock.left(false, 1))
+        clock.setSpeed(-5, 1)
+        assertEquals(248L, clock.left(false, 2))
+    }
+
     @Test fun textIsReadable() {
         assertEquals("10:00", ChessClock.text(600_000)); assertEquals("9:59", ChessClock.text(598_500))
         assertEquals("1:00", ChessClock.text(59_500)); assertEquals("0:09.9", ChessClock.text(9_999)); assertEquals("0:00.0", ChessClock.text(-5))
