@@ -34,6 +34,12 @@ internal object ChessDrawRules {
         return false
     }
 
+    /** A player may claim a draw after 50 moves by each side without a pawn move or capture. */
+    fun isFiftyMoveClaimable(halfMoveClock: Int): Boolean = halfMoveClock >= 100
+
+    /** Three occurrences of the same position allow a draw claim. */
+    fun isThreefoldClaimable(positionOccurrences: Int): Boolean = positionOccurrences >= 3
+
     fun isSeventyFiveMoveDraw(halfMoveClock: Int): Boolean = halfMoveClock >= 150
 
     fun isFivefoldRepetition(positionOccurrences: Int): Boolean = positionOccurrences >= 5
