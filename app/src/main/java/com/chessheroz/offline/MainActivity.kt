@@ -78,6 +78,8 @@ private class ChessView : View(context = AppContextHolder.context) {
     private var avatarIntroAnimator: ValueAnimator? = null
     private var gameIntroProgress = 1f
     private var gameIntroAnimator: ValueAnimator? = null
+    private var resultProgress = 1f
+    private var resultAnimator: ValueAnimator? = null
     private val glyph = mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",
         'k' to "♚",'q' to "♛",'r' to "♜",'b' to "♝",'n' to "♞",'p' to "♟")
 
@@ -108,6 +110,7 @@ private class ChessView : View(context = AppContextHolder.context) {
         impactAnimator?.cancel()
         avatarIntroAnimator?.cancel()
         gameIntroAnimator?.cancel()
+        resultAnimator?.cancel()
         toneGenerator?.release()
         toneGenerator = null
         if (::speech.isInitialized) {
@@ -133,6 +136,15 @@ private class ChessView : View(context = AppContextHolder.context) {
         gameIntroAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1250L
             addUpdateListener { gameIntroProgress = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+    private fun startResultAnimation() {
+        resultAnimator?.cancel()
+        resultProgress = 0f
+        resultAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 900L
+            addUpdateListener { resultProgress = it.animatedValue as Float; invalidate() }
             start()
         }
     }
@@ -281,6 +293,25 @@ private class ChessView : View(context = AppContextHolder.context) {
         if (gameFinished) {
             bg.color = 0xcc09070c.toInt()
             c.drawRect(0f, 0f, w, h, bg)
+            val rayCenterX = w/2f
+            val rayCenterY = h*.51f
+            bg.color = 0x66ffc66d.toInt()
+            bg.strokeWidth = w*.004f
+            bg.style = Paint.Style.STROKE
+            for (ray in 0 until 16) {
+                val angle = ray * (Math.PI / 8.0)
+                val inner = w*.29f
+                val outer = inner + w*.11f*resultProgress
+                val x1 = rayCenterX + kotlin.math.cos(angle).toFloat()*inner
+                val y1 = rayCenterY + kotlin.math.sin(angle).toFloat()*inner
+                val x2 = rayCenterX + kotlin.math.cos(angle).toFloat()*outer
+                val y2 = rayCenterY + kotlin.math.sin(angle).toFloat()*outer
+                c.drawLine(x1,y1,x2,y2,bg)
+            }
+            bg.style = Paint.Style.FILL
+            val resultLayer = c.save()
+            val panelScale = .88f + .12f*resultProgress
+            c.scale(panelScale,panelScale,w/2f,h*.51f)
             val panel = RectF(w*.09f, h*.34f, w*.91f, h*.68f)
             bg.color = 0xff2b1b25.toInt()
             c.drawRoundRect(panel, 22f, 22f, bg)
@@ -313,6 +344,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                 c.drawText(label, r.centerX(), r.centerY()+w*.012f, text)
             }
             resultRects = buttons
+            c.restoreToCount(resultLayer)
         }
         if (gameIntroProgress < 1f) {
             val alpha = ((1f - gameIntroProgress) * 235f).toInt().coerceIn(0,235)
@@ -776,20 +808,24 @@ private class ChessView : View(context = AppContextHolder.context) {
     private fun statusMessage(position: Position): String {
         val moves = legal(position)
         if (moves.isEmpty()) {
+            startResultAnimation()
             gameFinished = true
             if (!inCheck(position)) return "STALEMATE • DRAW"
             return if (position.white) "CHECKMATE • $selectedAvatar WINS" else "CHECKMATE • YOU WIN"
         }
         if (insufficientMaterial(position)) {
+            startResultAnimation()
             gameFinished = true
             return "DRAW • INSUFFICIENT MATERIAL"
         }
         if (position.half >= 150) {
+            startResultAnimation()
             gameFinished = true
             return "DRAW • 75-MOVE RULE"
         }
         val key = positionKey(position)
         if (history.count { positionKey(it) == key } >= 5) {
+            startResultAnimation()
             gameFinished = true
             return "DRAW • FIVEFOLD REPETITION"
         }
