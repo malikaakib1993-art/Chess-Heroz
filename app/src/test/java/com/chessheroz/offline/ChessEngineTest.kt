@@ -61,4 +61,37 @@ class ChessEngineTest {
         assertTrue(best!!.promotion.lowercaseChar() in charArrayOf('q', 'r', 'b', 'n'))
     }
 
+
+    @Test fun initialPositionHasTwentyLegalMovesForBothSides() {
+        val start = ChessRules.initial()
+        assertEquals(20, ChessRules.legal(start).size)
+        val after = ChessRules.apply(start, ChessRules.legal(start).first())
+        assertEquals(20, ChessRules.legal(after).size)
+    }
+
+    @Test fun stalemateHasNoLegalMoveAndIsNotCheck() {
+        val s = fen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")
+        assertTrue(ChessRules.legal(s).isEmpty())
+        assertTrue(!ChessRules.inCheck(s))
+    }
+
+    @Test fun checkmateHasNoLegalMoveAndKingIsInCheck() {
+        val s = fen("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1")
+        assertTrue(ChessRules.legal(s).isEmpty())
+        assertTrue(ChessRules.inCheck(s))
+    }
+
+    @Test fun blackPromotionGeneratesFourChoices() {
+        val s = fen("4k3/8/8/8/8/8/p7/4K3 b - - 0 1")
+        val promotions = ChessRules.legal(s).filter { it.from == 8 && it.to == 0 }
+        assertEquals(4, promotions.size)
+        assertTrue(promotions.map { it.promotion.lowercaseChar() }.toSet() == setOf('q', 'r', 'b', 'n'))
+    }
+
+    @Test fun engineNeverReturnsAnIllegalMoveInAComplexPosition() {
+        val s = fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")
+        val selected = ChessEngine().chooseMove(s, 2, 500)
+        assertTrue(selected != null && selected in ChessRules.legal(s))
+    }
+
 }
