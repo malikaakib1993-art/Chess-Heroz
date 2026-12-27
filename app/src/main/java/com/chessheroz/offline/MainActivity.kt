@@ -413,11 +413,8 @@ private class ChessView : View(AppContextHolder.context) {
             "UNDO" -> {
                 cancelPendingAiTurn()
                 if (history.size > 1) {
-                    var removed = 0
-                    do {
-                        history.removeAt(history.lastIndex)
-                        removed++
-                    } while (history.size > 1 && !history.last().white)
+                    val removed = ChessMoveRules.undoRemovalCount(history.map { it.white })
+                    repeat(removed) { history.removeAt(history.lastIndex) }
                     repeat(removed) { if (playedMoves.isNotEmpty()) playedMoves.removeAt(playedMoves.lastIndex) }
                     pos = history.last().copyDeep()
                     gameFinished = false
