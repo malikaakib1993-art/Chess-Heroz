@@ -448,6 +448,62 @@ private class ChessView : View(context = AppContextHolder.context) {
         bg.style = Paint.Style.FILL
     }
 
+    // Original independent Natalia character silhouette.
+    private fun drawNataliaEmblem(c: Canvas, cx: Float, cy: Float, radius: Float) {
+        val silver = 0xffc9d8e8.toInt()
+        val ice = 0xffeff5ff.toInt()
+        val blue = 0xff58718f.toInt()
+        bg.style = Paint.Style.FILL
+        bg.color = 0xff1b2638.toInt()
+        c.drawCircle(cx, cy, radius * 1.08f, bg)
+        bg.color = silver
+        bg.style = Paint.Style.STROKE
+        bg.strokeWidth = radius * .045f
+        c.drawCircle(cx, cy, radius, bg)
+        bg.style = Paint.Style.FILL
+        bg.color = 0xff27364c.toInt()
+        val hair = Path().apply {
+            moveTo(cx-radius*.25f, cy-radius*.48f)
+            cubicTo(cx-radius*.92f, cy-radius*.30f, cx-radius*.72f, cy+radius*.58f, cx-radius*.12f, cy+radius*.68f)
+            cubicTo(cx-radius*.38f, cy+radius*.18f, cx-radius*.30f, cy-radius*.08f, cx-radius*.25f, cy-radius*.48f)
+            close()
+        }
+        c.drawPath(hair, bg)
+        val mantle = Path().apply {
+            moveTo(cx+radius*.18f, cy-radius*.12f)
+            cubicTo(cx+radius*.88f, cy+radius*.05f, cx+radius*.72f, cy+radius*.70f, cx+radius*.12f, cy+radius*.65f)
+            lineTo(cx+radius*.02f, cy+radius*.18f)
+            close()
+        }
+        bg.color = blue
+        c.drawPath(mantle, bg)
+        bg.color = ice
+        c.drawCircle(cx, cy-radius*.28f, radius*.19f, bg)
+        bg.color = 0xff263449.toInt()
+        c.drawOval(cx-radius*.30f, cy-radius*.52f, cx+radius*.25f, cy+radius*.12f, bg)
+        bg.color = ice
+        c.drawOval(cx-radius*.18f, cy-radius*.40f, cx+radius*.17f, cy-radius*.12f, bg)
+        bg.color = silver
+        val crescent = Path().apply {
+            moveTo(cx-radius*.30f, cy-radius*.48f)
+            cubicTo(cx-radius*.10f, cy-radius*.83f, cx+radius*.30f, cy-radius*.68f, cx+radius*.36f, cy-radius*.40f)
+            cubicTo(cx+radius*.10f, cy-radius*.56f, cx-radius*.08f, cy-radius*.54f, cx-radius*.30f, cy-radius*.48f)
+            close()
+        }
+        c.drawPath(crescent, bg)
+        bg.color = ice
+        c.drawCircle(cx+radius*.48f, cy-radius*.12f, radius*.035f, bg)
+        bg.style = Paint.Style.STROKE
+        bg.strokeWidth = radius*.035f
+        bg.color = 0xff101a29.toInt()
+        c.drawCircle(cx, cy, radius*1.08f, bg)
+        bg.style = Paint.Style.FILL
+    }
+
+    private fun drawSelectedCharacter(c: Canvas, cx: Float, cy: Float, radius: Float) {
+        if (selectedAvatar == "NATALIA") drawNataliaEmblem(c, cx, cy, radius)
+        else drawCaissaEmblem(c, cx, cy, radius)
+    }
     private fun drawMenuScreen(c: Canvas, w: Float, h: Float) {
         val gold = 0xffffc66d.toInt()
         val cream = 0xffffe8c4.toInt()
@@ -463,7 +519,7 @@ private class ChessView : View(context = AppContextHolder.context) {
         c.drawText("THE KINGDOM AWAITS", w / 2, h * 0.17f, text)
 
         if (screen == "HOME") {
-            drawCaissaEmblem(c, w / 2, h * 0.245f, w * 0.095f)
+            drawSelectedCharacter(c, w / 2, h * 0.245f, w * 0.095f)
             text.typeface = Typeface.create("serif", Typeface.BOLD)
             text.color = cream
             text.textSize = w * 0.075f
@@ -555,7 +611,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                     bg.strokeWidth=if(selectedAvatar==name) 3f else 1.5f
                     c.drawRoundRect(r,16f,16f,bg)
                     bg.style=Paint.Style.FILL
-                    drawCaissaEmblem(c,cx,cy-w*.015f,w*.075f)
+                    if (name == "NATALIA") drawNataliaEmblem(c,cx,cy-w*.015f,w*.075f) else drawCaissaEmblem(c,cx,cy-w*.015f,w*.075f)
                     text.color=cream
                     text.typeface=Typeface.create("serif",Typeface.BOLD)
                     text.textSize=w*.038f
