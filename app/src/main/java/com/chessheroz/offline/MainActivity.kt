@@ -30,6 +30,7 @@ private class ChessView : View(context = AppContextHolder.context) {
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val history = mutableListOf<Position>()
+    private val playedMoves = mutableListOf<String>()
     private var pos = initial()
     private var selected = -1
     private var targets = emptyList<Move>()
@@ -56,6 +57,8 @@ private class ChessView : View(context = AppContextHolder.context) {
         c.drawText("CAISSA",w/2,top,text)
         text.color = 0xffbca98f.toInt(); text.textSize = w*.031f
         c.drawText(message,w/2,top+w*.055f,text)
+        val opening = openingName()
+        if (opening.isNotEmpty()) { text.color=0xffffc66d.toInt(); text.textSize=w*.034f; c.drawText(opening,w/2,top+w*.095f,text) }
         val size = min(w*.91f,(h-top-w*.47f)).coerceAtLeast(w*.6f)
         val left = (w-size)/2; val boardTop = top+w*.105f
         boardRect = RectF(left,boardTop,left+size,boardTop+size)
@@ -99,8 +102,8 @@ private class ChessView : View(context = AppContextHolder.context) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if(e.action!=MotionEvent.ACTION_UP) return true
         buttonRects.forEach { (name,r) -> if(r.contains(e.x,e.y)) { when(name) {
-            "UNDO" -> { if(history.size>1) { history.removeAt(history.lastIndex); pos=history.last().copyDeep(); message=if(pos.white)"YOUR MOVE  •  WHITE" else "CAISSA THINKS"; selected=-1; targets= emptyList() } }
-            "NEW GAME" -> { pos=initial(); history.clear(); history.add(pos.copyDeep()); selected=-1; targets= emptyList(); message="YOUR MOVE  •  WHITE" }
+            "UNDO" -> { if(history.size>1) { history.removeAt(history.lastIndex); if(playedMoves.isNotEmpty()) playedMoves.removeAt(playedMoves.lastIndex); pos=history.last().copyDeep(); message=if(pos.white)"YOUR MOVE  •  WHITE" else "CAISSA THINKS"; selected=-1; targets= emptyList() } }
+            "NEW GAME" -> { pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); message="YOUR MOVE  •  WHITE" }
             "HINT" -> { val moves=legal(pos); val best=moves.maxByOrNull{scoreMove(pos,it)}; if(best!=null){selected=best.from;targets=moves.filter{it.from==best.from};message="GOLDEN PATH • TRY A HIGHLIGHTED SQUARE"} }
         }; invalidate(); return true } }
         if(!boardRect.contains(e.x,e.y)||!pos.white) return true
@@ -111,12 +114,38 @@ private class ChessView : View(context = AppContextHolder.context) {
         else {
             val m=targets.firstOrNull{it.to==sq}
             if(m!=null) {
-                pos=apply(pos,m); history.add(pos.copyDeep()); selected=-1;targets= emptyList()
+                playedMoves.add(uci(m)); pos=apply(pos,m); history.add(pos.copyDeep()); selected=-1;targets= emptyList()
                 message=if(legal(pos).isEmpty()) "GAME OVER" else "CAISSA • BLACK TO MOVE"
-                invalidate(); postDelayed({ if(!pos.white && legal(pos).isNotEmpty()){val ai=chooseAi(pos);pos=apply(pos,ai);history.add(pos.copyDeep());message=if(legal(pos).isEmpty())"GAME OVER" else "YOUR MOVE  •  WHITE";invalidate()} },350)
+                invalidate(); postDelayed({ if(!pos.white && legal(pos).isNotEmpty()){val ai=chooseAi(pos);playedMoves.add(uci(ai));pos=apply(pos,ai);history.add(pos.copyDeep());message=if(legal(pos).isEmpty())"GAME OVER" else "YOUR MOVE  •  WHITE";invalidate()} },350)
             } else if(p!=' '&&p.isUpperCase()){selected=sq;targets=legal(pos).filter{it.from==sq}} else {selected=-1;targets= emptyList()}
         }
         invalidate(); return true
+    }
+
+    private fun uci(m: Move): String {
+        fun name(i:Int) = "abcdefgh"[i%8].toString() + (8-i/8).toString()
+        return name(m.from)+name(m.to)+(if(m.promotion!=' ') m.promotion.lowercaseChar().toString() else "")
+    }
+    private fun openingName(): String {
+        val m=playedMoves
+        fun starts(vararg seq:String)=m.size>=seq.size && m.take(seq.size)==seq.toList()
+        return when {
+            starts("e2e4","e7e5","f2f4") -> "KING'S GAMBIT"
+            starts("e2e4","e7e6") -> "FRENCH DEFENCE"
+            starts("e2e4","c7c5") -> "SICILIAN DEFENCE"
+            starts("e2e4","c7c6") -> "CARO-KANN DEFENCE"
+            starts("e2e4","e7e5","g1f3","b8c6","f1b5") -> "RUY LOPEZ"
+            starts("e2e4","e7e5","g1f3","b8c6","f1c4") -> "ITALIAN GAME"
+            starts("d2d4","g8f6","c2c4","e7e6","b1c3","f8b4") -> "NIMZO-INDIAN DEFENCE"
+            starts("d2d4","g8f6","c2c4","g7g6","b1c3","f8g7") -> "KING'S INDIAN DEFENCE"
+            starts("d2d4","g8f6","c2c4","e7e6","g1f3","b7b6") -> "QUEEN'S INDIAN DEFENCE"
+            starts("d2d4","g8f6") -> "INDIAN DEFENCE"
+            starts("c2c4") -> "ENGLISH OPENING"
+            starts("g1f3") -> "RETI OPENING"
+            starts("d2d4","d7d5","c2c4") -> "QUEEN'S GAMBIT"
+            starts("e2e4","e7e5") -> "OPEN GAME"
+            else -> ""
+        }
     }
 
     private fun initial()=Position("rnbqkbnrpppppppp                                PPPPPPPPRNBQKBNR".toCharArray(),true,15,-1,0,1)
