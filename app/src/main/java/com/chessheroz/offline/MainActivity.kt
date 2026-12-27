@@ -26,7 +26,7 @@ private data class Position(
 }
 
 private class ChessView : View(context = AppContextHolder.context) {
-    companion object { private const val LIGHT = 0xffe5cfaa.toInt(); private const val DARK = 0xff654638.toInt() }
+    companion object { private val LIGHT = Color.rgb(229,207,170); private val DARK = Color.rgb(101,70,56) }
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val history = mutableListOf<Position>()
