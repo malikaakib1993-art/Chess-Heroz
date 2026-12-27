@@ -21,8 +21,9 @@ class ChessDrawRulesTest {
         assertTrue(ChessDrawRules.insufficientMaterial(board(18 to 'n')))
     }
 
-    @Test fun twoKnightsOfOneSideAreInsufficientAgainstLoneKing() {
-        assertTrue(ChessDrawRules.insufficientMaterial(board(1 to 'N', 18 to 'N')))
+    @Test fun twoKnightsOfOneSideAreNotAutomaticallyInsufficient() {
+        // K+NN vs K is not a dead position: checkmate is possible with cooperation.
+        assertFalse(ChessDrawRules.insufficientMaterial(board(1 to 'N', 18 to 'N')))
     }
 
     @Test fun bishopsOnSameSquareColourAreInsufficient() {
