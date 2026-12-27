@@ -57,6 +57,13 @@ class ChessDrawRulesTest {
         assertTrue(ChessDrawRules.isThreefoldClaimable(4))
     }
 
+    @Test fun automaticDrawSearchIncludesSeventyFiveMoveAndDeadPositions() {
+        assertFalse(ChessDrawRules.isAutomaticDraw(149, false))
+        assertTrue(ChessDrawRules.isAutomaticDraw(150, false))
+        assertTrue(ChessDrawRules.isAutomaticDraw(12, true))
+        assertFalse(ChessDrawRules.isAutomaticDraw(99, false))
+    }
+
     @Test fun fivefoldRepetitionStartsAtFiveOccurrences() {
         assertFalse(ChessDrawRules.isFivefoldRepetition(4))
         assertTrue(ChessDrawRules.isFivefoldRepetition(5))
