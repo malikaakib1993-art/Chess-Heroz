@@ -16,6 +16,9 @@ internal class Tournament private constructor(val cup: Boolean, val players: Lis
     companion object {
         fun create(cup: Boolean, players: List<String>, random: Random = Random.Default): Tournament {
             require(players.size in 2..32 && players.toSet().size == players.size)
+            require(players.all { it.isNotBlank() && it.none { ch -> ch in "|,;" } }) {
+                "Player names must be non-empty and cannot contain save delimiters"
+            }
             val order = players.shuffled(random)
             val tournament = Tournament(cup, players, mutableListOf())
             if (cup) tournament.drawRound(1, order, random) else tournament.matches.addAll(league(order, random))
@@ -39,13 +42,24 @@ internal class Tournament private constructor(val cup: Boolean, val players: Lis
         /** Reads what [save] wrote; anything damaged gives null. */
         fun load(text: String): Tournament? = try {
             val parts = text.split("|")
+            require(parts.size == 3 && parts[0] in setOf("CUP", "LEAGUE"))
             val players = parts[1].split(",")
+            require(players.size in 2..32 && players.toSet().size == players.size)
+            require(players.all { it.isNotBlank() && it.none { ch -> ch in "|,;" } })
             val matches = parts[2].split(";").map { line ->
                 val f = line.split(",")
-                require(f[1] in players && f[2] in players && f[3] in setOf("", "1-0", "0-1", "1/2", "BYE"))
-                Match(f[0].toInt(), f[1], f[2], f[3])
+                require(f.size == 4)
+                val round = f[0].toInt()
+                val white = f[1]
+                val black = f[2]
+                val result = f[3]
+                require(round >= 1 && white in players && black in players)
+                require(result in setOf("", "1-0", "0-1", "1/2", "BYE"))
+                require(if (result == "BYE") white == black else white != black)
+                Match(round, white, black, result)
             }
-            require(parts.size == 3 && parts[0] in setOf("CUP", "LEAGUE") && matches.isNotEmpty())
+            require(matches.isNotEmpty())
+            require(matches.all { it.round <= if (parts[0] == "CUP") 5 else players.size - 1 })
             Tournament(parts[0] == "CUP", players, matches.toMutableList())
         } catch (_: RuntimeException) { null }
     }
