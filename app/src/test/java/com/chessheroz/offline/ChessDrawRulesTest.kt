@@ -45,6 +45,18 @@ class ChessDrawRulesTest {
         assertTrue(ChessDrawRules.isSeventyFiveMoveDraw(151))
     }
 
+    @Test fun fiftyMoveDrawCanBeClaimedAt100HalfMoves() {
+        assertFalse(ChessDrawRules.isFiftyMoveClaimable(99))
+        assertTrue(ChessDrawRules.isFiftyMoveClaimable(100))
+        assertTrue(ChessDrawRules.isFiftyMoveClaimable(101))
+    }
+
+    @Test fun threefoldRepetitionCanBeClaimedAtThreeOccurrences() {
+        assertFalse(ChessDrawRules.isThreefoldClaimable(2))
+        assertTrue(ChessDrawRules.isThreefoldClaimable(3))
+        assertTrue(ChessDrawRules.isThreefoldClaimable(4))
+    }
+
     @Test fun fivefoldRepetitionStartsAtFiveOccurrences() {
         assertFalse(ChessDrawRules.isFivefoldRepetition(4))
         assertTrue(ChessDrawRules.isFivefoldRepetition(5))
