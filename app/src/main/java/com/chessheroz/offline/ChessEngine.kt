@@ -138,7 +138,11 @@ internal class ChessEngine {
     private fun scoreMove(s: Position, m: Move, ply: Int = 0): Int {
         val moving = s.board[m.from]
         val target = if (moving.lowercaseChar() == 'p' && m.to == s.ep && s.board[m.to] == ' ') 'p' else s.board[m.to]
-        val captureScore = if (target == ' ') 0 else 10000 + pieceValue(target) * 10 - pieceValue(moving)
+        val captureScore = if (target == ' ') 0 else {
+            val afterCapture = apply(s, m)
+            val defended = ChessRules.attacked(afterCapture, m.to, if (s.white) -1 else 1)
+            ChessMoveOrdering.capturePriority(target, moving, defended)
+        }
         val promotionScore = if (m.promotion != ' ') 8000 + pieceValue(m.promotion) else 0
         val givesCheck = inCheck(apply(s, m))
         val quiet = target == ' ' && m.promotion == ' '
