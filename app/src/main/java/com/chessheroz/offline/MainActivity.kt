@@ -254,7 +254,7 @@ private class ChessView : View(context = AppContextHolder.context) {
             bg.style = Paint.Style.FILL
         }
         val kingSquare = pos.board.indexOf(if (pos.white) 'K' else 'k')
-        if (kingSquare >= 0 && attacked(pos, kingSquare, !pos.white)) {
+        if (kingSquare >= 0 && attacked(pos, kingSquare, if (pos.white) -1 else 1)) {
             val kx = left + (kingSquare % 8 + .5f) * cell
             val ky = boardTop + (kingSquare / 8 + .5f) * cell
             bg.color = 0x99ed4545.toInt()
