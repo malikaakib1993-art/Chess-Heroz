@@ -42,7 +42,8 @@ class ChessTacticsTest {
         assertEquals(true, ChessTactics.attacksFrom(board, 56, 0))
         board[24] = 'P'
         assertEquals(false, ChessTactics.attacksFrom(board, 56, 0))
-        assertEquals(true, ChessTactics.attacksFrom(board, 56, 16))
+        assertEquals(false, ChessTactics.attacksFrom(board, 56, 16))
+        assertEquals(true, ChessTactics.attacksFrom(board, 56, 32))
         assertEquals(false, ChessTactics.attacksFrom(board, 56, 57))
     }
 
