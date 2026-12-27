@@ -83,7 +83,9 @@ class TournamentTest {
             "CUP|A,B,C,D|1,A,B,;1,C,D,;2,A,C,",
             "CUP|A,B,C,D|1,A,B,1-0;1,C,D,0-1;2,A,C,"
         )
-        invalid.forEach { assertNull("Should reject: $it", Tournament.load(it)) }
+        invalid.forEachIndexed { index, value ->
+            assertNull("Should reject invalid save #$index: $value", Tournament.load(value))
+        }
     }
 
     @Test fun savedGameSeatsRejectMalformedTimesAndFlags() {
