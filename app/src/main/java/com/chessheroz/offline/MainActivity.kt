@@ -22,13 +22,13 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = NightArt.NIGHT
-        window.navigationBarColor = NightArt.NIGHT
+        window.statusBarColor = GothicArt.INK
+        window.navigationBarColor = GothicArt.INK
         AppContextHolder.context = this
         chessView = ChessView()
         // Android 15 draws apps edge to edge; keep the canvas clear of the system bars.
         val root = FrameLayout(this)
-        root.setBackgroundColor(NightArt.NIGHT)
+        root.setBackgroundColor(GothicArt.INK)
         root.addView(chessView)
         root.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
@@ -61,7 +61,7 @@ private class Floating(val value: String, val square: Int, val color: Int, val s
 
 private class ChessView : View(AppContextHolder.context) {
     companion object { private const val TITLE = "OBSIDIAN GAMBIT"; private const val SPLASH_TIME = 3000L; private const val BANNER_TIME = 1150L; private const val POPUP_TIME = 2000L }
-    private val art = NightArt()
+    private val art = GothicArt()
     private val fx = Effects()
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val history = mutableListOf<Position>()
@@ -85,14 +85,14 @@ private class ChessView : View(AppContextHolder.context) {
     private var soundEffects = true
     private var toneGenerator: ToneGenerator? = null
     private var collectionTab = "BOARDS"
-    private var selectedAvatar = NightArt.OWL
+    private var selectedAvatar = GothicArt.QUEEN
     private val boardPalettes = listOf(
         0xffe5cfaa.toInt() to 0xff654638.toInt(),
         0xffd7dce5.toInt() to 0xff53657a.toInt(),
         0xffd8c8a0.toInt() to 0xff42634e.toInt(),
-        0xffb9c3ee.toInt() to 0xff4a559c.toInt()
+        0xffa31420.toInt() to 0xff1b1415.toInt()
     )
-    private val boardNames = listOf("CLASSIC", "SLATE", "FOREST", "MOONLIGHT")
+    private val boardNames = listOf("CLASSIC", "SLATE", "FOREST", "CRIMSON")
     private var boardRect = RectF()
     private var buttonRects = emptyMap<String, RectF>()
     private var resultRects = emptyMap<String, RectF>()
@@ -148,7 +148,7 @@ private class ChessView : View(AppContextHolder.context) {
         voiceAnnouncements = preferences.getBoolean("voice_announcements", true)
         soundEffects = preferences.getBoolean("sound_effects", true)
         toneGenerator = try { ToneGenerator(AudioManager.STREAM_MUSIC, 55) } catch (_: Exception) { null }
-        selectedAvatar = if (preferences.getString("selected_avatar", "") in listOf(NightArt.STAG, "NATALIA")) NightArt.STAG else NightArt.OWL
+        selectedAvatar = if (preferences.getString("selected_avatar", "") in listOf(GothicArt.KING, "NATALIA")) GothicArt.KING else GothicArt.QUEEN
         history.add(pos.copyDeep())
         restoreSavedGame()
         speech = TextToSpeech(context) { status ->
@@ -197,7 +197,7 @@ private class ChessView : View(AppContextHolder.context) {
         gameIntroAnimator?.cancel()
         gameIntroProgress = 0f
         introSince = SystemClock.uptimeMillis()
-        comment = "May the moon judge us fairly."
+        comment = "Kneel, or take my crown."
         gameIntroAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1700L
             addUpdateListener { gameIntroProgress = it.animatedValue as Float; invalidate() }
@@ -258,7 +258,7 @@ private class ChessView : View(AppContextHolder.context) {
         val fade = (now - screenSince) / 260f
         if (fade < 1f) {
             bg.style = Paint.Style.FILL
-            bg.color = withAlpha(NightArt.NIGHT, 1f - fade)
+            bg.color = withAlpha(GothicArt.INK, 1f - fade)
             c.drawRect(0f, 0f, w, h, bg)
         }
         // Keep drawing only while something moves, so a quiet board costs no battery.
@@ -280,33 +280,44 @@ private class ChessView : View(AppContextHolder.context) {
 
     private fun drawBoardScreen(c: Canvas, w: Float, h: Float, now: Long) {
         art.background(c, width, height, now, .55f, false)
-        val size = min(w * .92f, h - w * .74f).coerceAtLeast(w * .5f)
-        val offset = ((h - size - w * .74f) / 2f).coerceAtLeast(0f)
+        val size = min(w * .89f, h - w * .76f).coerceAtLeast(w * .5f)
+        val offset = ((h - size - w * .76f) / 2f).coerceAtLeast(0f)
 
-        // Opponent card
-        val card = RectF(w * .04f, offset + w * .03f, w * .96f, offset + w * .20f)
-        art.panel(c, card, w, solid = true)
-        art.guardian(c, selectedAvatar, card.left + w * .10f, card.centerY(), w * .056f, now, isThinking())
-        val textLeft = card.left + w * .20f
-        val textWidth = card.right - textLeft - w * .13f
-        art.label(c, selectedAvatar + "  •  " + listOf("EASY", "NORMAL", "HARD")[difficulty], textLeft, card.top + w * .058f, w * .040f, NightArt.SILVER, textWidth, heading = true, left = true)
+        // Opponent strip: the ruler looms behind the board, a framed portrait shows the name
+        val card = RectF(w * .04f, offset + w * .045f, w * .96f, offset + w * .215f)
+        art.bust(c, selectedAvatar, w * .80f, card.bottom - w * .055f, w * .185f, if (isThinking()) now / 1000f else 0f)
+        art.panel(c, RectF(w * .12f, card.top + w * .015f, w * .69f, card.bottom - w * .010f), w)
+        art.guardian(c, selectedAvatar, w * .12f, card.centerY(), w * .080f, now, isThinking())
+        val textLeft = w * .235f
+        val textWidth = w * .40f
+        art.label(c, selectedAvatar, textLeft, card.top + w * .062f, w * .044f, GothicArt.GLOW, textWidth * .6f, heading = true, left = true, metal = true)
+        for (i in 0..difficulty) art.gem(c, textLeft + art.width(selectedAvatar, w * .044f) + w * (.035f + i * .030f), card.top + w * .048f, w * .010f)
         if (message != typedMessage) { typedMessage = message; typedSince = now }
-        art.label(c, message.take(((now - typedSince) / 22L).toInt() + 1), textLeft, card.top + w * .102f, w * .030f, if (inCheckNow()) NightArt.ROSE else NightArt.TEAL, textWidth, bold = true, left = true)
+        art.label(c, message.take(((now - typedSince) / 22L).toInt() + 1), textLeft, card.top + w * .100f, w * .029f, if (inCheckNow()) GothicArt.FLAME else GothicArt.IVORY, textWidth, bold = true, left = true)
         val opening = openingName()
         val footer = if (comment.isNotEmpty()) "“$comment”" else opening
-        if (footer.isNotEmpty()) art.label(c, footer, textLeft, card.top + w * .143f, w * .026f, NightArt.MUTED, textWidth, left = true)
+        if (footer.isNotEmpty()) art.label(c, footer, textLeft, card.top + w * .137f, w * .027f, GothicArt.MUTED, textWidth, left = true)
         if (isThinking()) for (dot in 0..2) {
             val lift = kotlin.math.sin(now / 160.0 - dot * .9).toFloat()
-            bg.color = withAlpha(NightArt.TEAL, .55f + .45f * lift)
-            c.drawCircle(card.right - w * .095f + dot * w * .026f, card.centerY() - lift * w * .010f, w * .008f, bg)
+            bg.color = withAlpha(GothicArt.GOLD, .55f + .45f * lift)
+            c.drawCircle(w * .585f + dot * w * .026f, card.top + w * .050f - lift * w * .010f, w * .008f, bg)
         }
 
         val left = (w - size) / 2f
-        val boardTop = card.bottom + w * .10f
+        val boardTop = card.bottom + w * .085f
         boardRect = RectF(left, boardTop, left + size, boardTop + size)
         val cell = size / 8f
-        drawCaptured(c, true, left, card.bottom + w * .046f, w)
-        drawCaptured(c, false, left, boardRect.bottom + w * .056f, w)
+        drawCaptured(c, true, left, card.bottom + w * .028f, w)
+        // Player strip, lit while it is the player's turn
+        val strip = boardRect.bottom + w * .045f + offset * .25f
+        val plate = RectF(w * .12f, strip + w * .020f, w * .96f, strip + w * .125f)
+        val myTurn = pos.white && !gameFinished
+        if (myTurn) { bg.style = Paint.Style.FILL; bg.color = withAlpha(GothicArt.GLOW, .13f); c.drawRoundRect(plate.left - w * .012f, plate.top - w * .012f, plate.right + w * .012f, plate.bottom + w * .012f, w * .03f, w * .03f, bg) }
+        art.panel(c, plate, w)
+        art.guardian(c, GothicArt.PLAYER, w * .115f, plate.centerY(), w * .064f, now, false)
+        art.label(c, "YOU", w * .215f, plate.centerY() + w * .014f, w * .042f, GothicArt.GLOW, heading = true, left = true, metal = true)
+        drawCaptured(c, false, w * .345f, plate.centerY() - w * .004f, w)
+        art.piece(c, plate.right - w * .055f, plate.centerY() - w * .003f, w * .034f, 'P', if (myTurn) 1f else .35f)
 
         c.save()
         val shake = 1f - (now - shakeStart) / 320f
@@ -319,8 +330,8 @@ private class ChessView : View(AppContextHolder.context) {
         art.board(c, left, boardTop, size, boardPalettes[boardTheme])
         for (i in 0..63) {
             val x = left + i % 8 * cell; val y = boardTop + i / 8 * cell
-            if (lastMove?.from == i || lastMove?.to == i) { bg.color = withAlpha(NightArt.TEAL, .34f); c.drawRect(x, y, x + cell, y + cell, bg) }
-            if (selected == i) { bg.color = withAlpha(NightArt.LAMP, .60f); c.drawRect(x, y, x + cell, y + cell, bg) }
+            if (lastMove?.from == i || lastMove?.to == i) { bg.color = withAlpha(GothicArt.GLOW, .38f); c.drawRect(x, y, x + cell, y + cell, bg) }
+            if (selected == i) { bg.color = withAlpha(GothicArt.GLOW, .72f); c.drawRect(x, y, x + cell, y + cell, bg) }
         }
         for (i in 0..7) {
             // The left column starts on a light square, the bottom row on a dark one.
@@ -332,7 +343,7 @@ private class ChessView : View(AppContextHolder.context) {
         if (king >= 0) {
             val pulse = .5f + .5f * kotlin.math.sin(now / 170.0).toFloat()
             bg.shader = RadialGradient(squareX(king), squareY(king), cell * .72f,
-                intArrayOf(withAlpha(NightArt.ROSE, .55f + .4f * pulse), withAlpha(NightArt.ROSE, 0f)), null, Shader.TileMode.CLAMP)
+                intArrayOf(withAlpha(GothicArt.FLAME, .55f + .4f * pulse), withAlpha(GothicArt.FLAME, 0f)), null, Shader.TileMode.CLAMP)
             c.drawCircle(squareX(king), squareY(king), cell * .72f, bg)
             bg.shader = null
         }
@@ -345,7 +356,7 @@ private class ChessView : View(AppContextHolder.context) {
         }
         if (selected >= 0) {
             bg.style = Paint.Style.STROKE; bg.strokeWidth = cell * .035f
-            bg.color = withAlpha(NightArt.LAMP, .9f)
+            bg.color = withAlpha(GothicArt.GLOW, .9f)
             c.drawCircle(squareX(selected), squareY(selected), cell * (.38f + .12f * easeOut((now - selectedAt) / 220f)), bg)
             bg.style = Paint.Style.FILL
         }
@@ -355,18 +366,18 @@ private class ChessView : View(AppContextHolder.context) {
                 val t = if (now - selectedAt < 6000L) ((now - selectedAt) / 1100f + dot / 10f) % 1f else dot / 10f
                 val x = squareX(hint.from) + (squareX(hint.to) - squareX(hint.from)) * t
                 val y = squareY(hint.from) + (squareY(hint.to) - squareY(hint.from)) * t
-                bg.color = withAlpha(NightArt.LAMP, .25f); c.drawCircle(x, y, cell * .11f, bg)
-                bg.color = NightArt.LAMP; c.drawPath(Effects.polygon(x, y, cell * .09f, cell * .03f, 4, 0f), bg)
+                bg.color = withAlpha(GothicArt.GLOW, .25f); c.drawCircle(x, y, cell * .11f, bg)
+                bg.color = GothicArt.GLOW; c.drawPath(Effects.polygon(x, y, cell * .09f, cell * .03f, 4, 0f), bg)
             } else hintMove = null
         }
         // Move markers sit above the pieces so capture rings stay visible.
         val pop = easeOut((now - selectedAt) / 200f)
         for (i in targets.map { it.to }.distinct()) {
             if (pos.board[i] == ' ') {
-                bg.color = withAlpha(NightArt.NIGHT, .45f); c.drawCircle(squareX(i), squareY(i), cell * .17f * pop, bg)
-                bg.color = NightArt.TEAL; c.drawCircle(squareX(i), squareY(i), cell * .12f * pop, bg)
+                bg.color = withAlpha(GothicArt.INK, .45f); c.drawCircle(squareX(i), squareY(i), cell * .17f * pop, bg)
+                bg.color = GothicArt.GOLD; c.drawCircle(squareX(i), squareY(i), cell * .12f * pop, bg)
             } else {
-                bg.style = Paint.Style.STROKE; bg.strokeWidth = cell * .06f; bg.color = NightArt.ROSE
+                bg.style = Paint.Style.STROKE; bg.strokeWidth = cell * .06f; bg.color = GothicArt.FLAME
                 c.drawCircle(squareX(i), squareY(i), cell * .46f * pop, bg); bg.style = Paint.Style.FILL
             }
         }
@@ -389,16 +400,16 @@ private class ChessView : View(AppContextHolder.context) {
         c.restore()
         drawOpeningPopup(c, w, now)
 
-        // Controls: two rows of three
-        val labels = listOf("UNDO", "HINT", "CLAIM", "NEW GAME", "LEVEL", "HOME")
-        val gap = w * .022f
-        val bw = (size - gap * 2) / 3f; val bh = w * .108f
+        // Controls
+        val controls = listOf("UNDO" to "UNDO", "HINT" to "HINT", "CLAIM" to "DRAW", "NEW GAME" to "NEW", "LEVEL" to "LEVEL$difficulty", "HOME" to "HOME")
         val rects = mutableMapOf<String, RectF>()
-        labels.forEachIndexed { index, name ->
-            val x = left + (index % 3) * (bw + gap); val y = boardRect.bottom + w * .10f + (index / 3) * (bh + gap)
-            val r = RectF(x, y, x + bw, y + bh); rects[name] = r
-            val shown = when (name) { "LEVEL" -> listOf("EASY", "NORMAL", "HARD")[difficulty]; "CLAIM" -> "CLAIM DRAW"; else -> name }
-            art.button(c, r, shown, w, now, pressed = !gameFinished && isPressed(r), textSize = .031f, gems = false)
+        val slot = w * .92f / controls.size
+        val controlTop = (plate.bottom + w * .035f).coerceAtLeast(h - w * .21f - offset * .45f)
+        controls.forEachIndexed { index, (name, icon) ->
+            val r = RectF(w * .04f + index * slot + slot * .06f, controlTop, w * .04f + (index + 1) * slot - slot * .06f, controlTop + w * .172f)
+            rects[name] = r
+            val caption = when (name) { "LEVEL" -> listOf("EASY", "NORMAL", "HARD")[difficulty]; "CLAIM" -> "DRAW"; "NEW GAME" -> "NEW"; else -> name }
+            art.iconButton(c, r, icon, caption, w, !gameFinished && isPressed(r))
         }
         buttonRects = rects
         resultRects = emptyMap()
@@ -416,25 +427,25 @@ private class ChessView : View(AppContextHolder.context) {
         val meet = easeOut((t - .2f) / .9f)
         val cy = h * .275f
         val leave = ((t - 2.6f) / .35f).coerceIn(0f, 1f)
-        if (meet > 0f) for ((side, name) in listOf(-1f to NightArt.OWL, 1f to NightArt.STAG)) {
+        if (meet > 0f) for ((side, name) in listOf(-1f to GothicArt.QUEEN, 1f to GothicArt.KING)) {
             val x = w / 2f + side * w * (.215f + (1f - meet) * .8f + leave * .7f)
             art.guardian(c, name, x, cy, w * .165f, now)
         }
         val flash = 1f - kotlin.math.abs(t - 1.05f) / .28f
         if (flash > 0f) {
             bg.style = Paint.Style.FILL
-            bg.color = withAlpha(NightArt.SILVER, flash * .85f)
+            bg.color = withAlpha(GothicArt.IVORY, flash * .85f)
             c.drawPath(Effects.polygon(w / 2f, cy, w * .75f * flash, w * .035f, 4, 0f), bg)
             c.drawPath(Effects.polygon(w / 2f, cy, w * .4f * flash, w * .03f, 4, 45f), bg)
         }
         if (t > 1.02f && lastShower < screenSince) {
             lastShower = now
-            fx.burst(w / 2f, cy, w * .12f, intArrayOf(NightArt.SILVER, NightArt.TEAL, NightArt.LAMP), 70, Effects.Kind.STAR, 6f, 1.5f)
+            fx.burst(w / 2f, cy, w * .12f, intArrayOf(GothicArt.IVORY, GothicArt.GOLD, GothicArt.GLOW), 70, Effects.Kind.STAR, 6f, 1.5f)
         }
         fx.draw(c, now)
-        drawLetters(c, TITLE, w, h * .56f, w * .098f, NightArt.SILVER, screenSince + 1100L, 45L, now)
+        drawLetters(c, TITLE, w, h * .56f, w * .098f, GothicArt.GLOW, screenSince + 1100L, 45L, now)
         val sub = easeOut((t - 1.9f) / .4f)
-        if (sub > 0f) art.label(c, "CHESS UNDER THE MOON", w / 2f, h * .60f, w * .034f, withAlpha(NightArt.TEAL, sub), bold = true)
+        if (sub > 0f) art.label(c, "THE CROWN IS WATCHING", w / 2f, h * .60f, w * .034f, withAlpha(GothicArt.GOLD, sub), bold = true)
     }
 
     /** Heading whose letters drop in one after another, shrunk to fit the screen width. */
@@ -469,7 +480,7 @@ private class ChessView : View(AppContextHolder.context) {
             }, bg)
         }
         band(half * 1.16f, withAlpha(b.color, .85f))
-        band(half, 0xf5101540.toInt())
+        band(half, 0xf5180609.toInt())
         // Speed lines rush through the band.
         for (i in 0..11) {
             val x = ((i * .173f + age / 420f) % 1.3f - .15f) * w
@@ -480,7 +491,7 @@ private class ChessView : View(AppContextHolder.context) {
         if (enter < .6f || leave > .4f) return
         val slide = (1f - enter) * w
         art.guardian(c, selectedAvatar, w * .16f - slide, cy + w * .02f, w * .085f, now)
-        art.label(c, b.title, w * .59f + slide, cy + w * .010f, w * .082f, NightArt.SILVER, w * .66f, heading = true)
+        art.label(c, b.title, w * .59f + slide, cy + w * .010f, w * .082f, GothicArt.IVORY, w * .66f, heading = true)
         art.label(c, b.note, w * .59f + slide, cy + w * .060f, w * .030f, b.color, w * .60f, bold = true)
     }
 
@@ -492,7 +503,7 @@ private class ChessView : View(AppContextHolder.context) {
         c.save()
         c.scale(1f, show.coerceAtLeast(.02f), r.centerX(), r.centerY())
         art.panel(c, r, w, active = true)
-        art.label(c, openingPopup, r.centerX(), r.centerY() + w * .013f, w * .036f, NightArt.SILVER, r.width() * .86f, heading = true)
+        art.label(c, openingPopup, r.centerX(), r.centerY() + w * .013f, w * .036f, GothicArt.IVORY, r.width() * .86f, heading = true)
         c.restore()
     }
 
@@ -504,7 +515,7 @@ private class ChessView : View(AppContextHolder.context) {
         bg.style = Paint.Style.FILL
         for (side in floatArrayOf(-1f, 1f)) {
             val reach = cell * 1.15f * easeOut(t * 2f); val thick = cell * .09f * (1f - t)
-            bg.color = withAlpha(NightArt.SILVER, 1f - t)
+            bg.color = withAlpha(GothicArt.IVORY, 1f - t)
             c.drawPath(Path().apply {
                 moveTo(x - side * reach, y - reach); lineTo(x + thick, y - side * thick)
                 lineTo(x + side * reach, y + reach); lineTo(x - thick, y + side * thick); close()
@@ -519,7 +530,7 @@ private class ChessView : View(AppContextHolder.context) {
             val size = cell * (if (f.value.length > 4) .32f else .46f) * (.6f + .4f * easeOut(t * 5f))
             val x = squareX(f.square).coerceIn(art.width(f.value, size) / 2f + cell * .1f, width - art.width(f.value, size) / 2f - cell * .1f); val y = squareY(f.square) - cell * (.3f + .8f * easeOut(t))
             val alpha = ((1f - t) * 2.5f).coerceAtMost(1f)
-            art.label(c, f.value, x + size * .06f, y + size * .06f, size, withAlpha(NightArt.NIGHT, alpha), heading = true)
+            art.label(c, f.value, x + size * .06f, y + size * .06f, size, withAlpha(GothicArt.INK, alpha), heading = true)
             art.label(c, f.value, x, y, size, withAlpha(f.color, alpha), heading = true)
         }
     }
@@ -527,10 +538,10 @@ private class ChessView : View(AppContextHolder.context) {
     private fun drawPromotion(c: Canvas, w: Float, now: Long) {
         val age = now - promotionSince
         bg.style = Paint.Style.FILL
-        bg.color = withAlpha(NightArt.NIGHT, .72f * easeOut(age / 200f))
+        bg.color = withAlpha(GothicArt.INK, .72f * easeOut(age / 200f))
         c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bg)
         val cy = boardRect.centerY()
-        art.label(c, "CHOOSE YOUR CROWN", w / 2f, cy - w * .20f, w * .060f, withAlpha(NightArt.LAMP, easeOut(age / 300f)), heading = true)
+        art.label(c, "CHOOSE YOUR CROWN", w / 2f, cy - w * .20f, w * .060f, withAlpha(GothicArt.GLOW, easeOut(age / 300f)), heading = true)
         val rects = mutableMapOf<String, RectF>()
         val cardWidth = w * .20f; val gap = w * .025f
         listOf("QUEEN" to 'Q', "ROOK" to 'R', "BISHOP" to 'B', "KNIGHT" to 'N').forEachIndexed { index, (name, piece) ->
@@ -541,15 +552,15 @@ private class ChessView : View(AppContextHolder.context) {
             c.save()
             c.translate(0f, (1f - t) * w * .5f)
             art.panel(c, r, w, active = isPressed(r), solid = true)
-            bg.shader = RadialGradient(r.centerX(), r.centerY() - w * .02f, w * .11f, intArrayOf(withAlpha(NightArt.LAMP, .45f), withAlpha(NightArt.LAMP, 0f)), null, Shader.TileMode.CLAMP)
+            bg.shader = RadialGradient(r.centerX(), r.centerY() - w * .02f, w * .11f, intArrayOf(withAlpha(GothicArt.GLOW, .45f), withAlpha(GothicArt.GLOW, 0f)), null, Shader.TileMode.CLAMP)
             c.drawCircle(r.centerX(), r.centerY() - w * .02f, w * .11f, bg)
             bg.shader = null
             val bob = kotlin.math.sin(now / 260.0 + index * .9).toFloat() * w * .008f
             art.piece(c, r.centerX(), r.centerY() - w * .02f + bob, w * .066f, piece)
-            art.label(c, name, r.centerX(), r.bottom - w * .025f, w * .027f, NightArt.SILVER, bold = true)
+            art.label(c, name, r.centerX(), r.bottom - w * .025f, w * .027f, GothicArt.IVORY, bold = true)
             c.restore()
         }
-        art.label(c, "TAP OUTSIDE TO CANCEL", w / 2f, cy + w * .22f, w * .028f, NightArt.MUTED)
+        art.label(c, "TAP OUTSIDE TO CANCEL", w / 2f, cy + w * .22f, w * .028f, GothicArt.MUTED)
         promotionRects = rects
     }
 
@@ -571,7 +582,7 @@ private class ChessView : View(AppContextHolder.context) {
         if (impactProgress >= 1f) return
         val x = squareX(move.to); val y = squareY(move.to)
         val fade = 1f - impactProgress
-        val color = when (impactKind) { "CAPTURE" -> NightArt.ROSE; "PROMOTION" -> NightArt.LAMP; else -> NightArt.TEAL }
+        val color = when (impactKind) { "CAPTURE" -> GothicArt.FLAME; "PROMOTION" -> GothicArt.GLOW; else -> GothicArt.GOLD }
         if (impactKind == "PROMOTION") {
             val half = cell * .42f * fade
             bg.shader = LinearGradient(x, y - cell * 3f, x, y + cell * .4f, intArrayOf(withAlpha(color, 0f), withAlpha(color, .75f * fade)), null, Shader.TileMode.CLAMP)
@@ -592,8 +603,8 @@ private class ChessView : View(AppContextHolder.context) {
         val draw = message.contains("DRAW")
         // A win on Hard, or a mate within twenty moves, earns the larger celebration.
         val grand = won && (difficulty == 2 || playedMoves.size <= 40)
-        val accent = if (won) NightArt.LAMP else if (draw) NightArt.TEAL else NightArt.ROSE
-        bg.color = withAlpha(NightArt.NIGHT, .82f * resultProgress)
+        val accent = if (won) GothicArt.GLOW else if (draw) GothicArt.GOLD else GothicArt.FLAME
+        bg.color = withAlpha(GothicArt.INK, .82f * resultProgress)
         c.drawRect(0f, 0f, w, h, bg)
         val cy = h * .5f
         for (ray in 0 until 12) {
@@ -607,15 +618,15 @@ private class ChessView : View(AppContextHolder.context) {
         }
         if (now - resultSince < 7000L && now - lastShower > 120L) {
             lastShower = now
-            if (won) fx.curtain(0f, w, h, w * .1f, -9f, intArrayOf(NightArt.LAMP, NightArt.SILVER, NightArt.TEAL), 4, Effects.Kind.STAR, 2.6f)
-            else fx.curtain(0f, w, 0f, w * .1f, 5f, intArrayOf(0xff6673bd.toInt(), 0xff3a427f.toInt()), 2, Effects.Kind.GLOW, 3.4f)
+            if (won) fx.curtain(0f, w, h, w * .1f, -9f, intArrayOf(GothicArt.GLOW, GothicArt.IVORY, GothicArt.GOLD), 4, Effects.Kind.STAR, 2.6f)
+            else fx.curtain(0f, w, 0f, w * .1f, 5f, intArrayOf(0xff6b4a44.toInt(), 0xffa02018.toInt()), 2, Effects.Kind.GLOW, 3.4f)
         }
         if (grand) {
-            if (now - resultSince < 7000L && now == lastShower) fx.curtain(0f, w, 0f, w * .1f, 6f, intArrayOf(NightArt.TEAL, NightArt.VIOLET, NightArt.ROSE, NightArt.LAMP), 4, Effects.Kind.SHARD, 3f)
+            if (now - resultSince < 7000L && now == lastShower) fx.curtain(0f, w, 0f, w * .1f, 6f, intArrayOf(GothicArt.GOLD, GothicArt.CRIMSON, GothicArt.FLAME, GothicArt.GLOW), 4, Effects.Kind.SHARD, 3f)
             bg.style = Paint.Style.STROKE
             for (ring in 0..2) {
                 val t = ((now - resultSince) / 1800f + ring / 3f) % 1f
-                bg.color = withAlpha(NightArt.LAMP, (1f - t) * .7f); bg.strokeWidth = w * .008f * (1f - t) + 1f
+                bg.color = withAlpha(GothicArt.GLOW, (1f - t) * .7f); bg.strokeWidth = w * .008f * (1f - t) + 1f
                 c.drawCircle(w / 2f, cy - w * .34f, w * (.12f + t * .8f), bg)
             }
             bg.style = Paint.Style.FILL
@@ -629,8 +640,8 @@ private class ChessView : View(AppContextHolder.context) {
         art.guardian(c, selectedAvatar, w / 2f, panel.top, w * .13f, now)
         val title = if (grand) "GRAND VICTORY" else if (won) "VICTORY" else if (draw) "DRAW" else "DEFEAT"
         drawLetters(c, title, w, panel.top + w * .30f, w * .105f, accent, resultSince + 250L, 60L, now, panel.width() * .88f)
-        art.label(c, message, w / 2f, panel.top + w * .385f, w * .034f, NightArt.SILVER, panel.width() * .86f)
-        art.label(c, "${(playedMoves.size + 1) / 2} MOVES PLAYED", w / 2f, panel.top + w * .445f, w * .028f, NightArt.MUTED)
+        art.label(c, message, w / 2f, panel.top + w * .385f, w * .034f, GothicArt.IVORY, panel.width() * .86f)
+        art.label(c, "${(playedMoves.size + 1) / 2} MOVES PLAYED", w / 2f, panel.top + w * .445f, w * .028f, GothicArt.MUTED)
         val buttons = mutableMapOf<String, RectF>()
         listOf("REMATCH", "HOME").forEachIndexed { index, name ->
             val x = panel.left + panel.width() * (if (index == 0) .07f else .52f)
@@ -652,8 +663,8 @@ private class ChessView : View(AppContextHolder.context) {
         val layer = c.saveLayerAlpha(0f, 0f, w, h, (255 * enter * leave).toInt())
         val r = w * .23f * (.6f + .4f * enter + open * .5f)
         art.guardian(c, selectedAvatar, x, y, r, now)
-        art.label(c, selectedAvatar, x + (1f - enter) * w * .4f, h * .62f, w * .10f, NightArt.SILVER, heading = true)
-        art.label(c, "CHALLENGES YOU", x - (1f - enter) * w * .4f, h * .655f, w * .034f, NightArt.TEAL, bold = true)
+        art.label(c, selectedAvatar, x + (1f - enter) * w * .4f, h * .62f, w * .10f, GothicArt.IVORY, heading = true)
+        art.label(c, "CHALLENGES YOU", x - (1f - enter) * w * .4f, h * .655f, w * .034f, GothicArt.GOLD, bold = true)
         c.restoreToCount(layer)
     }
 
@@ -687,8 +698,8 @@ private class ChessView : View(AppContextHolder.context) {
                         "BACK" -> { screen = "HOME"; startAvatarIntro() }
                         "TAB_BOARDS" -> collectionTab = "BOARDS"
                         "TAB_AVATARS" -> collectionTab = "AVATARS"
-                        "AVATAR_LYRA" -> { selectedAvatar = NightArt.OWL; savePreferences(); startAvatarIntro() }
-                        "AVATAR_ORION" -> { selectedAvatar = NightArt.STAG; savePreferences(); startAvatarIntro() }
+                        "AVATAR_LYRA" -> { selectedAvatar = GothicArt.QUEEN; savePreferences(); startAvatarIntro() }
+                        "AVATAR_ORION" -> { selectedAvatar = GothicArt.KING; savePreferences(); startAvatarIntro() }
                         "BOARD THEME" -> { boardTheme = (boardTheme + 1) % boardPalettes.size; savePreferences() }
                         "DIFFICULTY" -> { difficulty = (difficulty + 1) % 3; savePreferences() }
                         "VOICE" -> { voiceAnnouncements = !voiceAnnouncements; savePreferences() }
@@ -804,25 +815,47 @@ private class ChessView : View(AppContextHolder.context) {
             c.restore()
         }
         fun heading(value: String, note: String) {
-            art.label(c, value, w / 2f, h * .12f, w * .095f, NightArt.SILVER, w * .9f, heading = true)
-            art.label(c, note, w / 2f, h * .155f, w * .033f, NightArt.TEAL, w * .9f)
+            art.label(c, value, w / 2f, h * .12f, w * .095f, GothicArt.GLOW, w * .62f, heading = true, metal = true)
+            art.label(c, note, w / 2f, h * .155f, w * .033f, GothicArt.IVORY, w * .56f)
         }
         val back = RectF(w * .22f, h * .86f, w * .78f, h * .93f)
         when (screen) {
             "HOME" -> {
-                art.label(c, TITLE, w / 2f, h * .085f, w * .098f, NightArt.SILVER, w * .92f, heading = true)
-                art.label(c, "CHESS UNDER THE MOON", w / 2f, h * .115f, w * .032f, NightArt.TEAL, bold = true)
-                val hover = kotlin.math.sin(now / 900.0).toFloat() * h * .004f
-                art.guardian(c, selectedAvatar, w / 2f, h * .275f + hover, w * .185f * avatarIntroScale, now)
-                art.label(c, selectedAvatar, w / 2f, h * .425f, w * .064f, NightArt.SILVER, heading = true)
+                // Rulers behind, a rank of pieces in front, then the controls
+                art.bust(c, GothicArt.KING, w * .235f, h * .335f, w * .275f, now / 1000f)
+                art.bust(c, GothicArt.QUEEN, w * .765f, h * .335f, w * .275f * avatarIntroScale, now / 1000f)
+                art.label(c, TITLE, w / 2f, h * .085f, w * .100f, GothicArt.GLOW, w * .80f, heading = true, metal = true)
+                art.label(c, "THE CROWN IS WATCHING", w / 2f, h * .115f, w * .030f, GothicArt.IVORY, bold = true)
+                val stage = h * .545f
+                bg.style = Paint.Style.FILL
+                bg.shader = LinearGradient(0f, stage - h * .15f, 0f, stage + h * .17f, intArrayOf(withAlpha(GothicArt.INK, 0f), withAlpha(GothicArt.INK, .96f), withAlpha(GothicArt.INK, .96f), withAlpha(GothicArt.INK, 0f)), floatArrayOf(0f, .48f, .62f, 1f), Shader.TileMode.CLAMP)
+                c.drawRect(0f, stage - h * .15f, w, stage + h * .17f, bg)
+                bg.color = GothicArt.INK
+                val glow = .5f + .5f * kotlin.math.sin(now / 500.0).toFloat()
+                bg.shader = RadialGradient(w / 2f, stage - w * .06f, w * .34f, intArrayOf(withAlpha(0xffff4a20.toInt(), .55f + .2f * glow), withAlpha(0xffff4a20.toInt(), 0f)), null, Shader.TileMode.CLAMP)
+                c.drawCircle(w / 2f, stage - w * .06f, w * .34f, bg)
+                bg.shader = null
+                for ((x, piece) in listOf(.12f to 'R', .88f to 'r', .37f to 'P', .63f to 'p')) art.piece(c, w * x, stage - w * .005f, w * .066f, piece)
+                for ((x, piece) in listOf(.245f to 'N', .755f to 'n')) art.piece(c, w * x, stage - w * .018f, w * .086f, piece)
+                art.piece(c, w / 2f, stage - w * .060f, w * .135f, 'k')
+
                 val resumable = canContinue()
-                val names = (if (resumable) listOf("CONTINUE") else emptyList()) + listOf("PLAY NOW", "PRACTICE", "COLLECTION", "SETTINGS")
-                val bh = h * (if (resumable) .068f else .078f); val gap = h * (if (resumable) .018f else .024f)
-                names.forEachIndexed { index, name ->
-                    val top = h * .475f + index * (bh + gap)
-                    item(name, name, RectF(w * .11f, top, w * .89f, top + bh), index, index == 0, .045f)
+                val play = RectF(w * .10f, h * .590f, w * .90f, h * (if (resumable) .675f else .690f))
+                rects["PLAY NOW"] = play
+                val t = easeOut(age / 380f)
+                c.save(); c.scale(.7f + .3f * t, .7f + .3f * t, play.centerX(), play.centerY())
+                art.playButton(c, play, "PLAY", w, now, isPressed(play))
+                c.restore()
+                if (resumable) item("CONTINUE", "CONTINUE GAME", RectF(w * .20f, h * .698f, w * .80f, h * .752f), 1, false, .036f)
+                listOf("PRACTICE", "COLLECTION", "SETTINGS").forEachIndexed { index, name ->
+                    val x = w * (.10f + index * .29f)
+                    val r = RectF(x, h * .785f, x + w * .22f, h * .785f + w * .27f)
+                    rects[name] = r
+                    val rise = easeOut((age - 120L - index * 70L) / 340f)
+                    c.save(); c.translate(0f, (1f - rise) * w * .4f)
+                    art.iconButton(c, r, name, name, w, isPressed(r))
+                    c.restore()
                 }
-                art.label(c, "OFFLINE PLAY  •  NO ACCOUNT REQUIRED", w / 2f, h * .945f, w * .027f, NightArt.MUTED)
             }
             "PRACTICE" -> {
                 heading("PRACTICE", "CHOOSE YOUR CHALLENGE")
@@ -835,8 +868,8 @@ private class ChessView : View(AppContextHolder.context) {
                 item("BACK", "BACK TO HOME", back, 4, size = .034f)
             }
             "COLLECTION" -> {
-                heading("COLLECTION", "BOARDS AND GUARDIANS")
-                listOf("BOARDS" to "BOARDS", "AVATARS" to "GUARDIANS").forEachIndexed { index, (tab, title) ->
+                heading("COLLECTION", "BOARDS AND RULERS")
+                listOf("BOARDS" to "BOARDS", "AVATARS" to "RULERS").forEachIndexed { index, (tab, title) ->
                     val x = w * (if (index == 0) .08f else .51f)
                     item("TAB_$tab", title, RectF(x, h * .19f, x + w * .41f, h * .25f), index, collectionTab == tab, .034f)
                 }
@@ -849,16 +882,16 @@ private class ChessView : View(AppContextHolder.context) {
                     }
                     "qkbnQKBN".forEachIndexed { i, p -> art.piece(c, x + (i % 4 + .5f) * cell, y + ((if (i < 4) 0 else 3) + .5f) * cell, cell * .42f, p) }
                     item("BOARD THEME", boardNames[boardTheme] + "  •  CHANGE", RectF(w * .11f, h * .64f, w * .89f, h * .715f), 2, true)
-                    art.label(c, "${boardTheme + 1} OF ${boardPalettes.size}", w / 2f, h * .755f, w * .03f, NightArt.MUTED)
-                } else listOf(NightArt.OWL to "The Moon Owl", NightArt.STAG to "The Star Stag").forEachIndexed { index, (name, note) ->
+                    art.label(c, "${boardTheme + 1} OF ${boardPalettes.size}", w / 2f, h * .755f, w * .03f, GothicArt.MUTED)
+                } else listOf(GothicArt.QUEEN to "The Crimson Queen", GothicArt.KING to "The Shadow King").forEachIndexed { index, (name, note) ->
                     val x = w * (if (index == 0) .07f else .52f)
                     val r = RectF(x, h * .32f, x + w * .41f, h * .64f)
                     rects["AVATAR_$name"] = r
                     art.panel(c, r, w, selectedAvatar == name)
                     art.guardian(c, name, r.centerX(), h * .435f, w * .135f, now, selectedAvatar == name)
-                    art.label(c, name, r.centerX(), h * .555f, w * .052f, NightArt.SILVER, heading = true)
-                    art.label(c, note, r.centerX(), h * .585f, w * .030f, NightArt.MUTED, r.width() * .9f)
-                    art.label(c, if (selectedAvatar == name) "SELECTED" else "SELECT", r.centerX(), h * .62f, w * .028f, NightArt.TEAL, bold = true)
+                    art.label(c, name, r.centerX(), h * .555f, w * .052f, GothicArt.IVORY, heading = true)
+                    art.label(c, note, r.centerX(), h * .585f, w * .030f, GothicArt.MUTED, r.width() * .9f)
+                    art.label(c, if (selectedAvatar == name) "SELECTED" else "SELECT", r.centerX(), h * .62f, w * .028f, GothicArt.GOLD, bold = true)
                 }
                 item("BACK", "BACK TO HOME", back, 3, size = .034f)
             }
@@ -945,28 +978,28 @@ private class ChessView : View(AppContextHolder.context) {
         pendingBanner = null
         if (capturedPiece != ' ') {
             val points = ChessTactics.points(capturedPiece)
-            floating.add(Floating(if (recapture) "RECAPTURE +$points" else "+$points", move.to, if (capturedPiece.isUpperCase()) NightArt.ROSE else NightArt.LAMP, landed))
+            floating.add(Floating(if (recapture) "RECAPTURE +$points" else "+$points", move.to, if (capturedPiece.isUpperCase()) GothicArt.FLAME else GothicArt.GLOW, landed))
             if (recapture) { slashSquare = move.to; slashSince = landed }
         }
         val cell = boardRect.width() / 8f
         val x = boardRect.left + (move.to % 8 + .5f) * cell
         val y = boardRect.top + (move.to / 8 + .5f) * cell
         if (capturedPiece != ' ') {
-            val shards = if (capturedPiece.isUpperCase()) intArrayOf(0xffffffff.toInt(), 0xffb9c4ee.toInt(), 0xff7f8bc4.toInt())
-                else intArrayOf(0xff343b72.toInt(), 0xff5a63a8.toInt(), NightArt.TEAL)
+            val shards = if (capturedPiece.isUpperCase()) intArrayOf(0xfffff6e0.toInt(), 0xffe6c593.toInt(), 0xff8f6236.toInt())
+                else intArrayOf(0xff3d3535.toInt(), 0xff857a78.toInt(), GothicArt.GOLD)
             val heavy = capturedPiece.lowercaseChar() in "qr"
             val cx = boardRect.left + (capturedSquare % 8 + .5f) * cell
             val cy = boardRect.top + (capturedSquare / 8 + .5f) * cell
             fx.burst(cx, cy, cell, shards, if (heavy) 34 else 20, Effects.Kind.SHARD, if (heavy) 5f else 3.6f, 7f)
-            fx.burst(cx, cy, cell, intArrayOf(NightArt.ROSE, NightArt.LAMP), 12, Effects.Kind.GLOW, 3f)
+            fx.burst(cx, cy, cell, intArrayOf(GothicArt.FLAME, GothicArt.GLOW), 12, Effects.Kind.GLOW, 3f)
             shakeStart = SystemClock.uptimeMillis()
             shakePower = cell * if (heavy) .12f else .05f
             capturedPiece = ' '
         }
         when (impactKind) {
-            "PROMOTION" -> fx.burst(x, y, cell, intArrayOf(NightArt.LAMP, NightArt.SILVER), 36, Effects.Kind.STAR, 4f)
-            "CASTLE" -> fx.burst(x, y, cell, intArrayOf(NightArt.TEAL, NightArt.SILVER), 18, Effects.Kind.STAR, 3f)
-            "" -> { fx.burst(x, y + cell * .35f, cell, intArrayOf(NightArt.SILVER), 6, Effects.Kind.GLOW, 1.1f); return }
+            "PROMOTION" -> fx.burst(x, y, cell, intArrayOf(GothicArt.GLOW, GothicArt.IVORY), 36, Effects.Kind.STAR, 4f)
+            "CASTLE" -> fx.burst(x, y, cell, intArrayOf(GothicArt.GOLD, GothicArt.IVORY), 18, Effects.Kind.STAR, 3f)
+            "" -> { fx.burst(x, y + cell * .35f, cell, intArrayOf(GothicArt.IVORY), 6, Effects.Kind.GLOW, 1.1f); return }
         }
         impactMove = move
         impactProgress = 0f
@@ -1103,10 +1136,10 @@ private class ChessView : View(AppContextHolder.context) {
         message = statusMessage(pos)
         hintMove = null
         val tactic = ChessTactics.name(move, pos)
-        val color = if (mine) NightArt.TEAL else NightArt.ROSE
+        val color = if (mine) GothicArt.GOLD else GothicArt.FLAME
         val author = if (mine) "YOUR MOVE" else "$selectedAvatar STRIKES"
         pendingBanner = when {
-            message.startsWith("CHECKMATE") -> Banner("CHECKMATE", if (mine) "THE KING HAS FALLEN" else "$selectedAvatar WINS", if (mine) NightArt.LAMP else NightArt.ROSE)
+            message.startsWith("CHECKMATE") -> Banner("CHECKMATE", if (mine) "THE KING HAS FALLEN" else "$selectedAvatar WINS", if (mine) GothicArt.GLOW else GothicArt.FLAME)
             gameFinished -> null
             tactic != null -> Banner(tactic, author, color)
             message.startsWith("CHECK") -> Banner("CHECK", author, color)
