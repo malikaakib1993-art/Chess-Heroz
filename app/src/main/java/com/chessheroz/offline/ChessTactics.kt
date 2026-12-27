@@ -9,6 +9,7 @@ internal object ChessTactics {
     fun points(piece: Char): Int = if (piece.lowercaseChar() == 'k') 0 else value(piece)
 
     fun attacksFrom(board: CharArray, from: Int, to: Int): Boolean {
+        if (board.size != 64 || from !in 0..63 || to !in 0..63) return false
         val piece = board[from]
         if (piece == ' ' || from == to) return false
         val dr = to / 8 - from / 8
@@ -43,6 +44,7 @@ internal object ChessTactics {
         val white = mover.isUpperCase()
         fun enemy(p: Char) = p != ' ' && p.isUpperCase() != white
         val king = board.indexOf(if (white) 'k' else 'K')
+        if (king !in 0..63) return null
         val castling = mover.lowercaseChar() == 'k' && abs(move.to - move.from) == 2
         val checkers = board.indices.filter { board[it] != ' ' && !enemy(board[it]) && attacksFrom(board, it, king) }
         if (checkers.size > 1) return "DOUBLE CHECK"
