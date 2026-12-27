@@ -383,7 +383,20 @@ private class ChessView : View(AppContextHolder.context) {
         if (screen == "SPLASH" && now - screenSince > SPLASH_TIME) { screen = "HOME"; shownScreen = screen; screenSince = now; startAvatarIntro() }
         if (screen == "BOARD" && !gameFinished) clock.fallen(if (human(pos.white)) now else now - ENGINE_GRACE)?.let { flagFell(it) }
         if (screen == "SPLASH") drawSplash(c, w, h, now) else if (screen == "BOARD") drawBoardScreen(c, w, h, now) else drawMenuScreen(c, w, h, now)
-        sounds.music(if (screen == "BOARD") (if (gameFinished) 0 else R.raw.music_match) else R.raw.music_home)
+        val musicPhase = if (screen == "BOARD") MatchMusicDirector.phase(
+            ply = playedMoves.size,
+            hasRecognizedOpening = openingName().isNotEmpty(),
+            inCheck = inCheckNow(),
+            nonKingPieces = pos.board.count { it != ' ' && it.lowercaseChar() != 'k' },
+            lowClock = timed && clock.left(pos.white, now) <= 12_000L,
+            finished = gameFinished
+        ) else MatchMusicDirector.Phase.MENU
+        val musicTrack = when (musicPhase) {
+            MatchMusicDirector.Phase.MENU -> R.raw.music_home
+            MatchMusicDirector.Phase.RESULT -> 0
+            else -> R.raw.music_match
+        }
+        sounds.music(musicTrack, MatchMusicDirector.gain(musicPhase))
         val fade = (now - screenSince) / 260f
         if (fade < 1f) {
             bg.style = Paint.Style.FILL
