@@ -168,7 +168,7 @@ private class ChessView : View(context = AppContextHolder.context) {
         c.drawText("OFFLINE • THE KINGDOM AWAITS",w/2,w*.145f,text)
         val top = w*.205f
         text.color = 0xffffd38a.toInt(); text.textSize = w*.043f; text.typeface = Typeface.create("serif",Typeface.BOLD)
-        c.drawText("CAISSA",w/2,top,text)
+        c.drawText(selectedAvatar,w/2,top,text)
         text.color = 0xffbca98f.toInt(); text.textSize = w*.031f
         c.drawText(message,w/2,top+w*.055f,text)
         val opening = openingName()
@@ -728,7 +728,7 @@ private class ChessView : View(context = AppContextHolder.context) {
         if (moves.isEmpty()) {
             gameFinished = true
             if (!inCheck(position)) return "STALEMATE • DRAW"
-            return if (position.white) "CHECKMATE • CAISSA WINS" else "CHECKMATE • YOU WIN"
+            return if (position.white) "CHECKMATE • $selectedAvatar WINS" else "CHECKMATE • YOU WIN"
         }
         if (insufficientMaterial(position)) {
             gameFinished = true
@@ -743,8 +743,8 @@ private class ChessView : View(context = AppContextHolder.context) {
             gameFinished = true
             return "DRAW • FIVEFOLD REPETITION"
         }
-        if (inCheck(position)) return if (position.white) "CHECK • YOUR KING" else "CHECK • CAISSA KING"
-        return if (position.white) "YOUR MOVE  •  WHITE" else "CAISSA • BLACK TO MOVE"
+        if (inCheck(position)) return if (position.white) "CHECK • YOUR KING" else "CHECK • $selectedAvatar KING"
+        return if (position.white) "YOUR MOVE  •  WHITE" else "$selectedAvatar • BLACK TO MOVE"
     }
 
     private fun startMoveAnimation(move: Move, piece: Char) {
