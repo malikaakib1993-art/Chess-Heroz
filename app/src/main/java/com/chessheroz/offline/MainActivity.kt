@@ -992,7 +992,7 @@ private class ChessView : View(AppContextHolder.context) {
     }
 
     private fun positionKey(position: Position): String =
-        position.board.concatToString() + "|" + position.white + "|" + position.castle + "|" + position.ep
+        position.board.concatToString() + "|" + position.white + "|" + position.castle + "|" + position.ep + "|" + position.half
 
     private fun insufficientMaterial(position: Position): Boolean =
         ChessDrawRules.insufficientMaterial(position.board)
