@@ -229,6 +229,62 @@ private class ChessView : View(context = AppContextHolder.context) {
         invalidate(); return true
     }
 
+    private fun drawCaissaEmblem(c: Canvas, cx: Float, cy: Float, radius: Float) {
+        val gold = 0xffffc66d.toInt()
+        val pale = 0xffffe8c4.toInt()
+        val dark = 0xff21131b.toInt()
+        bg.style = Paint.Style.FILL
+        bg.color = 0xff38212b.toInt()
+        c.drawCircle(cx, cy, radius * 1.08f, bg)
+        bg.color = gold
+        bg.style = Paint.Style.STROKE
+        bg.strokeWidth = radius * 0.045f
+        c.drawCircle(cx, cy, radius, bg)
+        bg.style = Paint.Style.FILL
+
+        // Stylized feathered wings, kept symmetrical around the character.
+        val leftWing = Path().apply {
+            moveTo(cx - radius * .20f, cy - radius * .12f)
+            cubicTo(cx - radius * .72f, cy - radius * .75f, cx - radius * .95f, cy - radius * .12f, cx - radius * .55f, cy + radius * .43f)
+            cubicTo(cx - radius * .48f, cy + radius * .10f, cx - radius * .30f, cy + radius * .02f, cx - radius * .20f, cy - radius * .12f)
+            close()
+        }
+        val rightWing = Path(leftWing).apply { transform(Matrix().apply { setScale(-1f, 1f, cx, cy) }) }
+        bg.color = 0xffc98b4d.toInt()
+        c.drawPath(leftWing, bg)
+        c.drawPath(rightWing, bg)
+        bg.color = 0xffffdda0.toInt()
+        for (i in 0..2) {
+            val yy = cy - radius * .20f + i * radius * .20f
+            c.drawLine(cx - radius * .68f, yy, cx - radius * .32f, yy + radius * .19f, bg)
+            c.drawLine(cx + radius * .68f, yy, cx + radius * .32f, yy + radius * .19f, bg)
+        }
+        // Head, hair and armored torso are original vector stand-ins, not extracted art.
+        bg.color = 0xff2a1820.toInt()
+        c.drawOval(cx - radius * .28f, cy - radius * .48f, cx + radius * .28f, cy + radius * .12f, bg)
+        bg.color = pale
+        c.drawCircle(cx, cy - radius * .27f, radius * .19f, bg)
+        bg.color = 0xff6f3d36.toInt()
+        c.drawOval(cx - radius * .23f, cy - radius * .06f, cx + radius * .23f, cy + radius * .58f, bg)
+        bg.color = gold
+        val crown = Path().apply {
+            moveTo(cx - radius * .22f, cy - radius * .42f)
+            lineTo(cx - radius * .18f, cy - radius * .62f)
+            lineTo(cx, cy - radius * .48f)
+            lineTo(cx + radius * .18f, cy - radius * .62f)
+            lineTo(cx + radius * .22f, cy - radius * .42f)
+            close()
+        }
+        c.drawPath(crown, bg)
+        bg.color = pale
+        c.drawCircle(cx, cy - radius * .49f, radius * .045f, bg)
+        bg.color = dark
+        bg.style = Paint.Style.STROKE
+        bg.strokeWidth = radius * .035f
+        c.drawCircle(cx, cy, radius * 1.08f, bg)
+        bg.style = Paint.Style.FILL
+    }
+
     private fun drawMenuScreen(c: Canvas, w: Float, h: Float) {
         val gold = 0xffffc66d.toInt()
         val cream = 0xffffe8c4.toInt()
@@ -244,19 +300,20 @@ private class ChessView : View(context = AppContextHolder.context) {
         c.drawText("THE KINGDOM AWAITS", w / 2, h * 0.17f, text)
 
         if (screen == "HOME") {
+            drawCaissaEmblem(c, w / 2, h * 0.245f, w * 0.095f)
             text.typeface = Typeface.create("serif", Typeface.BOLD)
             text.color = cream
             text.textSize = w * 0.075f
-            c.drawText("CAISSA", w / 2, h * 0.29f, text)
+            c.drawText("CAISSA", w / 2, h * 0.365f, text)
             text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             text.color = muted
             text.textSize = w * 0.035f
-            c.drawText("Your offline chess companion", w / 2, h * 0.33f, text)
+            c.drawText("Your offline chess companion", w / 2, h * 0.405f, text)
             val labels = listOf("PLAY NOW", "PRACTICE", "COLLECTION", "SETTINGS")
             val bw = w * 0.78f
             val bh = h * 0.085f
             val gap = h * 0.025f
-            val startY = h * 0.41f
+            val startY = h * 0.46f
             labels.forEachIndexed { index, label ->
                 val top = startY + index * (bh + gap)
                 val r = RectF((w - bw) / 2, top, (w + bw) / 2, top + bh)
