@@ -22,9 +22,10 @@ class ChessEvaluationTest {
         assertEquals(-ChessEvaluation.whiteScore(position), ChessEvaluation.whiteScore(mirrored))
     }
 
-    @Test fun passedPawnReceivesMoreSupportThanSamePawnBlockedByEnemyPawn() {
-        val passed = board(60 to 'K', 4 to 'k', 28 to 'P', 40 to 'p')
-        val blocked = board(60 to 'K', 4 to 'k', 28 to 'P', 20 to 'p')
-        assertTrue(ChessEvaluation.whiteScore(passed) > ChessEvaluation.whiteScore(blocked))
+    @Test fun enemyPawnAheadOnAdjacentFileStopsPassedPawnBonus() {
+        val passed = board(28 to 'P', 40 to 'p')
+        val blocked = board(28 to 'P', 19 to 'p')
+        assertTrue(ChessEvaluation.passedPawnBonus(passed, 28) > 0)
+        assertEquals(0, ChessEvaluation.passedPawnBonus(blocked, 28))
     }
 }
