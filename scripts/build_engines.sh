@@ -82,7 +82,8 @@ build_plentychess() {
   local arch=avx2; [ "$ABI" = x86_64 ] && arch=ssse3; [ $ARM = 1 ] && arch=android
   make clean >/dev/null 2>&1 || true; make -C tools clean >/dev/null 2>&1 || true
   # The converter runs on this computer; only the engine is built for the target.
-  make -C tools arch=$arch CXX=g++
+  # Some compilers assume a newer processor by default, which would change its output.
+  make -B -C tools arch=$arch CXX="g++ -march=x86-64"
   ./tools/process_net false "$NETS/0178r.bin" ./processed.bin
   make _nopgo SKIP_PROCESS_NET=true arch=$arch EXE=plentychess CXX=$CXX CC=$CC LDFLAGS="$STATIC"
   cp plentychess "$OUT/libplentychess.so"
