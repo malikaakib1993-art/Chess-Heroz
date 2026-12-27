@@ -67,7 +67,10 @@ internal class Tournament private constructor(val cup: Boolean, val players: Lis
             if (parts[0] == "LEAGUE") {
                 val expectedPairs = players.size * (players.size - 1) / 2
                 val pairs = matches.map { setOf(it.white, it.black) }
+                require(matches.none { it.result == "BYE" })
+                require(matches.all { it.white != it.black })
                 require(matches.size == expectedPairs && pairs.toSet().size == expectedPairs)
+                require(matches.flatMap { listOf(it.white, it.black) }.toSet() == players.toSet())
             } else {
                 val byRound = matches.groupBy { it.round }
                 require(byRound.keys.minOrNull() == 1)
