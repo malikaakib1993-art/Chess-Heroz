@@ -13,11 +13,12 @@ class ChessMoveRulesTest {
 
     @Test fun whiteAndBlackPromotionSquaresOfferFourChoices() {
         val expected = charArrayOf('Q', 'R', 'B', 'N')
-        for (square in listOf(0, 7, 56, 63)) {
+        for (square in (0..7) + (56..63)) {
             assertArrayEquals(expected, ChessMoveRules.promotionChoices(square))
         }
         assertEquals(0, ChessMoveRules.promotionChoices(8).size)
         assertEquals(0, ChessMoveRules.promotionChoices(55).size)
+        assertEquals(0, ChessMoveRules.promotionChoices(64).size)
     }
 
     @Test fun enPassantReturnsCapturedPawnSquareForBothSides() {
