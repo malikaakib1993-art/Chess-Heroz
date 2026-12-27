@@ -514,11 +514,21 @@ private class ChessView : View(AppContextHolder.context) {
                 )
             }
             rook?.let { art.piece(c, squareX(it.from) + (squareX(it.to) - squareX(it.from)) * t, squareY(it.to), cell * .42f, pos.board[it.to]) }
+            val isPromotion = moving.promotion != ' '
+            val promotionBlend = if (isPromotion) easeOut(((moveProgress - .68f) / .32f).coerceIn(0f, 1f)) else 0f
             for (ghost in 3 downTo 0) {
                 val g = (t - ghost * .10f).coerceAtLeast(0f)
                 val hop = kotlin.math.sin(g * Math.PI).toFloat() * cell * .28f
+                val trailAlpha = if (ghost == 0) 1f - promotionBlend else (.26f - ghost * .06f) * (1f - promotionBlend)
                 art.piece(c, squareX(moving.from) + (squareX(moving.to) - squareX(moving.from)) * g,
-                    squareY(moving.from) + (squareY(moving.to) - squareY(moving.from)) * g - hop, cell * .42f, animatedPiece, if (ghost == 0) 1f else .26f - ghost * .06f)
+                    squareY(moving.from) + (squareY(moving.to) - squareY(moving.from)) * g - hop, cell * .42f, animatedPiece, trailAlpha)
+            }
+            if (isPromotion && promotionBlend > .01f) {
+                // Reveal the promoted piece as the pawn reaches the last rank, rather than
+                // making the new piece pop into existence after the movement animation.
+                val promotedPiece = pos.board[moving.to]
+                art.piece(c, squareX(moving.to), squareY(moving.to),
+                    cell * (.42f * (.82f + .18f * promotionBlend)), promotedPiece, promotionBlend)
             }
         }
         drawImpact(c, cell, ::squareX, ::squareY)
