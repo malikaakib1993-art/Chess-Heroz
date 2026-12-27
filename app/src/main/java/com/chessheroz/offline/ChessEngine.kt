@@ -142,27 +142,8 @@ internal class ChessEngine {
     }
 
     private fun evaluate(s: Position): Int {
-        var score = 0
-        for (i in 0..63) {
-            val p = s.board[i]
-            if (p == ' ') continue
-            val sign = if (p.isUpperCase()) 1 else -1
-            val row = i / 8
-            val col = i % 8
-            val center = 7 - (kotlin.math.abs(3 - row) + kotlin.math.abs(3 - col))
-            val advance = if (p.lowercaseChar() == 'p') {
-                if (p.isUpperCase()) 6 - row else row - 1
-            } else 0
-            val positional = when (p.lowercaseChar()) {
-                'n' -> center * 7
-                'b' -> center * 4
-                'p' -> advance * 7 + center * 2
-                'q' -> center * 2
-                else -> 0
-            }
-            score += sign * (pieceValue(p) + positional)
-        }
-        return if (s.white) score else -score
+        val whiteScore = ChessEvaluation.whiteScore(s.board)
+        return if (s.white) whiteScore else -whiteScore
     }
 
     private fun quiescence(s: Position, alphaStart: Int, beta: Int, remaining: Int): Int {
