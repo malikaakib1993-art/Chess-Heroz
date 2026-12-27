@@ -35,6 +35,7 @@ private class ChessView : View(context = AppContextHolder.context) {
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val history = mutableListOf<Position>()
+    private val preferences = context.getSharedPreferences("chess_heroz_preferences", android.content.Context.MODE_PRIVATE)
     private lateinit var speech: TextToSpeech
     private var speechReady = false
     private var announcedOpening = ""
@@ -67,6 +68,9 @@ private class ChessView : View(context = AppContextHolder.context) {
         'k' to "♚",'q' to "♛",'r' to "♜",'b' to "♝",'n' to "♞",'p' to "♟")
 
     init {
+        boardTheme = preferences.getInt("board_theme", 0).coerceIn(0, boardPalettes.lastIndex)
+        difficulty = preferences.getInt("difficulty", 1).coerceIn(0, 2)
+        voiceAnnouncements = preferences.getBoolean("voice_announcements", true)
         history.add(pos.copyDeep())
         speech = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -89,6 +93,14 @@ private class ChessView : View(context = AppContextHolder.context) {
             speech.shutdown()
         }
         super.onDetachedFromWindow()
+    }
+
+    private fun savePreferences() {
+        preferences.edit()
+            .putInt("board_theme", boardTheme)
+            .putInt("difficulty", difficulty)
+            .putBoolean("voice_announcements", voiceAnnouncements)
+            .apply()
     }
 
     private fun announceOpeningIfNew() {
@@ -235,9 +247,9 @@ private class ChessView : View(context = AppContextHolder.context) {
                         "COLLECTION" -> screen = "COLLECTION"
                         "SETTINGS" -> screen = "SETTINGS"
                         "BACK" -> screen = "HOME"
-                        "BOARD THEME" -> boardTheme = (boardTheme + 1) % boardPalettes.size
-                        "DIFFICULTY" -> difficulty = (difficulty + 1) % 3
-                        "VOICE" -> voiceAnnouncements = !voiceAnnouncements
+                        "BOARD THEME" -> { boardTheme = (boardTheme + 1) % boardPalettes.size; savePreferences() }
+                        "DIFFICULTY" -> { difficulty = (difficulty + 1) % 3; savePreferences() }
+                        "VOICE" -> { voiceAnnouncements = !voiceAnnouncements; savePreferences() }
                     }
                     invalidate()
                     return true
@@ -274,7 +286,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                     message = "CAISSA'S ADVICE • TRY THE GOLDEN MOVE"
                 }
             }
-            "LEVEL" -> { difficulty = (difficulty + 1) % 3; message = "CAISSA • " + listOf("EASY","NORMAL","HARD")[difficulty] }
+            "LEVEL" -> { difficulty = (difficulty + 1) % 3; savePreferences(); message = "CAISSA • " + listOf("EASY","NORMAL","HARD")[difficulty] }
             "HOME" -> { screen = "HOME"; selected = -1; targets = emptyList() }
         }; invalidate(); return true } }
         if (gameFinished) {
