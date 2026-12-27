@@ -100,6 +100,8 @@ private class ChessView : View(AppContextHolder.context) {
     private var voiceAnnouncements = true
     private var soundEffects = true
     private var musicEnabled = true
+    private var coordinatesEnabled = true
+    private var moveTrailsEnabled = true
     private var resultSounded = false
     private var collectionTab = "BOARDS"
     private var selectedAvatar = GothicArt.QUEEN
@@ -217,6 +219,8 @@ private class ChessView : View(AppContextHolder.context) {
         voiceAnnouncements = preferences.getBoolean("voice_announcements", true)
         soundEffects = preferences.getBoolean("sound_effects", true)
         musicEnabled = preferences.getBoolean("music", true)
+        coordinatesEnabled = preferences.getBoolean("board_coordinates", true)
+        moveTrailsEnabled = preferences.getBoolean("move_trails", true)
         crowns = preferences.getInt("crowns", 0)
         val names = Openings.all.map { it.name }.toSet()
         unlockedOpenings.addAll(preferences.getString("unlocked_openings", "").orEmpty().split("|").filter { it in names })
@@ -326,6 +330,8 @@ private class ChessView : View(AppContextHolder.context) {
             .putBoolean("voice_announcements", voiceAnnouncements)
             .putBoolean("sound_effects", soundEffects)
             .putBoolean("music", musicEnabled)
+            .putBoolean("board_coordinates", coordinatesEnabled)
+            .putBoolean("move_trails", moveTrailsEnabled)
             .putInt("crowns", crowns)
             .putString("unlocked_openings", unlockedOpenings.joinToString("|"))
             .putString("owned_boards", ownedBoards.sorted().joinToString(","))
@@ -464,7 +470,7 @@ private class ChessView : View(AppContextHolder.context) {
         // A restrained directional trace makes the previous move immediately legible.
         val previousMove = lastMove
         val arrowAge = now - lastMoveAt
-        if (previousMove != null && selected < 0 && moving == null && arrowAge in 0L..8_000L) {
+        if (moveTrailsEnabled && previousMove != null && selected < 0 && moving == null && arrowAge in 0L..8_000L) {
             val alpha = ChessBoardPresentation.lastMoveArrowAlpha(arrowAge)
             val sx = squareX(previousMove.from); val sy = squareY(previousMove.from)
             val ex = squareX(previousMove.to); val ey = squareY(previousMove.to)
@@ -486,11 +492,13 @@ private class ChessView : View(AppContextHolder.context) {
                 close()
             }, bg)
         }
-        for (i in 0..7) {
-            // The left column starts on a light square, the bottom row on a dark one.
-            fun shade(light: Boolean) = withAlpha(if (light) boardPalettes[boardTheme].second else boardPalettes[boardTheme].first, .95f)
-            art.label(c, ('a' + if (flipped) 7 - i else i).toString(), left + (i + .90f) * cell, boardRect.bottom - cell * .06f, cell * .18f, shade(i % 2 == 1), bold = true)
-            art.label(c, (if (flipped) i + 1 else 8 - i).toString(), left + cell * .10f, boardTop + (i + .20f) * cell, cell * .18f, shade(i % 2 == 0), bold = true)
+        if (coordinatesEnabled) {
+            for (i in 0..7) {
+                // The left column starts on a light square, the bottom row on a dark one.
+                fun shade(light: Boolean) = withAlpha(if (light) boardPalettes[boardTheme].second else boardPalettes[boardTheme].first, .95f)
+                art.label(c, ('a' + if (flipped) 7 - i else i).toString(), left + (i + .90f) * cell, boardRect.bottom - cell * .06f, cell * .18f, shade(i % 2 == 1), bold = true)
+                art.label(c, (if (flipped) i + 1 else 8 - i).toString(), left + cell * .10f, boardTop + (i + .20f) * cell, cell * .18f, shade(i % 2 == 0), bold = true)
+            }
         }
         val king = if (inCheckNow()) pos.board.indexOf(if (pos.white) 'K' else 'k') else -1
         if (king >= 0) {
@@ -1027,6 +1035,8 @@ private class ChessView : View(AppContextHolder.context) {
                         "VOICE" -> { voiceAnnouncements = !voiceAnnouncements; savePreferences() }
                         "SOUND" -> { soundEffects = !soundEffects; sounds.effectsOn = soundEffects; savePreferences(); sounds.play("move") }
                         "MUSIC" -> { musicEnabled = !musicEnabled; sounds.musicOn = musicEnabled; savePreferences() }
+                        "COORDINATES" -> { coordinatesEnabled = !coordinatesEnabled; savePreferences() }
+                        "TRAILS" -> { moveTrailsEnabled = !moveTrailsEnabled; savePreferences() }
                     }
                     invalidate()
                     return true
@@ -1061,6 +1071,7 @@ private class ChessView : View(AppContextHolder.context) {
                     pos = history.last().copyDeep()
                     gameFinished = false
                     lastMove = null
+                    lastMoveAt = 0L
                     lastCapture = false
                     announcedOpening = openingName()
                     message = turnMessage(pos.white)
@@ -1314,10 +1325,12 @@ private class ChessView : View(AppContextHolder.context) {
                     "MUSIC" to "MUSIC  •  ${if (musicEnabled) "ON" else "OFF"}",
                     "SOUND" to "GAME SOUND  •  ${if (soundEffects) "ON" else "OFF"}",
                     "CLOCK" to "MATCH CLOCK  •  ${if (clockEnabled) "10 MINUTES" else "OFF"}",
+                    "COORDINATES" to "BOARD COORDINATES  •  ${if (coordinatesEnabled) "ON" else "OFF"}",
+                    "TRAILS" to "LAST MOVE TRAIL  •  ${if (moveTrailsEnabled) "ON" else "OFF"}",
                     "CREDITS" to "ENGINES AND LICENCES"
                 ).forEachIndexed { index, (name, label) ->
-                    val top = h * .205f + index * h * .102f
-                    item(name, label, RectF(w * .11f, top, w * .89f, top + h * .080f), index)
+                    val top = h * .185f + index * h * .083f
+                    item(name, label, RectF(w * .11f, top, w * .89f, top + h * .066f), index)
                 }
                 item("BACK", "BACK TO HOME", back, 3, size = .034f)
             }
