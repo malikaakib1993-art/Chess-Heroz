@@ -66,6 +66,10 @@ private class ChessView : View(context = AppContextHolder.context) {
     private var animatedPiece: Char = ' '
     private var moveProgress = 1f
     private var moveAnimator: ValueAnimator? = null
+    private var impactProgress = 1f
+    private var impactAnimator: ValueAnimator? = null
+    private var impactMove: Move? = null
+    private var impactKind = ""
     private val glyph = mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",
         'k' to "♚",'q' to "♛",'r' to "♜",'b' to "♝",'n' to "♞",'p' to "♟")
 
@@ -91,6 +95,7 @@ private class ChessView : View(context = AppContextHolder.context) {
 
     override fun onDetachedFromWindow() {
         moveAnimator?.cancel()
+        impactAnimator?.cancel()
         if (::speech.isInitialized) {
             speech.stop()
             speech.shutdown()
@@ -165,14 +170,31 @@ private class ChessView : View(context = AppContextHolder.context) {
             val cy = fromY + (toY - fromY) * moveProgress
             drawFantasyPiece(c, cx, cy, cell * .39f, animatedPiece)
         }
-        if (lastCapture && lastMove != null) {
-            val m = lastMove!!
+        if (impactMove != null && impactProgress < 1f) {
+            val m = impactMove!!
             val cx = left + (m.to % 8 + .5f) * cell
             val cy = boardTop + (m.to / 8 + .5f) * cell
-            bg.color = 0xffff8a52.toInt()
+            val expanding = cell * (.12f + impactProgress * .43f)
             bg.style = Paint.Style.STROKE
-            bg.strokeWidth = cell * .045f
-            c.drawCircle(cx, cy, cell * .44f, bg)
+            bg.strokeWidth = cell * (1f - impactProgress) * .07f + 1f
+            bg.color = if (impactKind == "CAPTURE") 0xffff8a52.toInt() else 0xffffd477.toInt()
+            c.drawCircle(cx, cy, expanding, bg)
+            if (impactKind == "CAPTURE") {
+                bg.style = Paint.Style.FILL
+                for (spark in 0..7) {
+                    val angle = spark * (Math.PI / 4.0)
+                    val distance = cell * (.12f + impactProgress * .40f)
+                    val sx = cx + kotlin.math.cos(angle).toFloat() * distance
+                    val sy = cy + kotlin.math.sin(angle).toFloat() * distance
+                    c.drawCircle(sx, sy, cell * .025f * (1f-impactProgress), bg)
+                }
+            } else if (impactKind == "PROMOTION") {
+                bg.style = Paint.Style.STROKE
+                c.drawCircle(cx, cy, cell * (.24f + impactProgress * .22f), bg)
+            } else if (impactKind == "CASTLE") {
+                bg.style = Paint.Style.STROKE
+                c.drawCircle(cx, cy, cell * (.30f + impactProgress * .20f), bg)
+            }
             bg.style = Paint.Style.FILL
         }
         val kingSquare = pos.board.indexOf(if (pos.white) 'K' else 'k')
@@ -648,6 +670,28 @@ private class ChessView : View(context = AppContextHolder.context) {
                 invalidate()
             }
             start()
+        }
+        impactAnimator?.cancel()
+        impactMove = move
+        impactKind = when {
+            lastCapture -> "CAPTURE"
+            piece.lowercaseChar() == 'p' && move.promotion != ' ' -> "PROMOTION"
+            piece.lowercaseChar() == 'k' && kotlin.math.abs(move.to - move.from) == 2 -> "CASTLE"
+            else -> ""
+        }
+        impactProgress = 0f
+        if (impactKind.isNotEmpty()) {
+            impactAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = if (impactKind == "CAPTURE") 330L else 420L
+                addUpdateListener {
+                    impactProgress = it.animatedValue as Float
+                    if (impactProgress >= 1f) impactMove = null
+                    invalidate()
+                }
+                start()
+            }
+        } else {
+            impactMove = null
         }
     }
 
