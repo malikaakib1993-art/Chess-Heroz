@@ -23,7 +23,8 @@ APK builds are intentionally manual while development continues. Open **Actions 
 Do not redistribute proprietary assets extracted from the original APK unless you have the necessary rights or permission. The extracted material is treated as private reference; the game implementation will use original/replacement assets.
 
 
-## Visual design
-The look is an original dark gothic theme drawn entirely in code (`GothicArt.kt`), with a small particle system in `Effects.kt`. No artwork from any other game is included. The display title is the `TITLE` constant in `MainActivity.kt`; the rulers are the queen LYRA and the king ORION.
-Move effects: opening-name popup, check and checkmate bands, tactic names (`ChessTactics.kt`: fork, pin, discovered and double check), recapture blades, floating points, ruler comments, a lit hint path, an animated promotion picker and a grand victory. A short title sequence plays at launch and can be skipped with a tap.
-Animated parts: torches, embers and red smoke on the menus, a round match intro, hopping pieces with trails, capture shards with board shake, castling and promotion effects, a pulsing check warning, and victory or defeat screens. The board stops redrawing when nothing moves.
+## Visual design and sound
+Dark gothic theme in crimson, black and gold. The eight scenes and characters in `res/drawable-nodpi` are paintings generated for this project, not taken from any other game. Pieces, board, frames and icons are drawn in code (`GothicArt.kt`), and characters breathe and sway through a bitmap mesh. Particles are in `Effects.kt`.
+All sounds and both music loops in `res/raw` were synthesised for this project and are played by `Sounds.kt`; music and effects have separate switches in Settings, and music stops when the app is not on screen.
+The display title is the `TITLE` constant in `MainActivity.kt`; the rulers are the queen LYRA and the king ORION.
+Move effects: versus intro, opening-name popup, check and checkmate bands, tactic names (`ChessTactics.kt`: fork, pin, discovered and double check), recapture blades, floating points, ruler comments, a lit hint path, an animated promotion picker, and victory, grand victory and defeat scenes. The board stops redrawing when nothing moves.

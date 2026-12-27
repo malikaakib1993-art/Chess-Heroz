@@ -5,8 +5,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** Original dark gothic artwork. Everything is drawn in code; no image files are used. */
-internal class GothicArt {
+/** Original dark gothic artwork. Scenes and characters are paintings made for this game; pieces, frames and icons are drawn in code. */
+internal class GothicArt(private val resources: android.content.res.Resources) {
     companion object {
         val INK = 0xff080405.toInt()
         val IVORY = 0xfff7e7cb.toInt()
@@ -28,9 +28,6 @@ internal class GothicArt {
     private val sans = Typeface.create("sans-serif", Typeface.NORMAL)
     private val sansBold = Typeface.create("sans-serif", Typeface.BOLD)
 
-    private var sky: Bitmap? = null
-    private var land: Bitmap? = null
-    private var sceneSize = 0L
     private val pieces = HashMap<String, Bitmap>()
 
     // ---------------------------------------------------------------- text
@@ -59,157 +56,72 @@ internal class GothicArt {
 
     // ---------------------------------------------------------------- scenery
 
-    /** Static layers are rendered once into bitmaps, so each frame only draws the moving parts. */
-    private fun prepareScene(w: Int, h: Int) {
-        val size = w.toLong() * 100_000 + h
-        if (size == sceneSize) return
-        sceneSize = size
-        val fw = w.toFloat(); val fh = h.toFloat()
-        val random = Random(42)
-        p.style = Paint.Style.FILL
-        sky = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { bitmap ->
-            val c = Canvas(bitmap)
-            p.shader = LinearGradient(0f, 0f, 0f, fh, intArrayOf(0xff14060c.toInt(), 0xff4a0f22.toInt(), 0xff2a0710.toInt(), 0xff080405.toInt()),
-                floatArrayOf(0f, .24f, .46f, 1f), Shader.TileMode.CLAMP)
-            c.drawRect(0f, 0f, fw, fh, p)
-            val mx = fw * .5f; val my = fh * .215f; val mr = fw * .25f
-            p.shader = RadialGradient(mx, my, mr * 2.6f, intArrayOf(0x99ff4a4a.toInt(), 0x44d01f30, 0x00d01f30), floatArrayOf(.25f, .55f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(mx, my, mr * 2.6f, p)
-            p.shader = RadialGradient(mx - mr * .3f, my - mr * .35f, mr * 1.7f, intArrayOf(0xffffa58f.toInt(), 0xffd8434a.toInt(), 0xff6d1226.toInt()), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(mx, my, mr, p)
-            p.shader = null
-            for (crater in listOf(floatArrayOf(-.55f, -.25f, .15f), floatArrayOf(.5f, -.45f, .12f), floatArrayOf(.3f, .3f, .2f), floatArrayOf(-.35f, .5f, .14f), floatArrayOf(-.1f, -.6f, .08f))) {
-                p.color = 0x265a0a18
-                c.drawCircle(mx + crater[0] * mr, my + crater[1] * mr, crater[2] * mr, p)
-            }
-            // Long thin clouds across the moon
-            for (i in 0..13) {
-                val y = fh * (.05f + random.nextFloat() * .36f); val x = random.nextFloat() * fw; val half = fw * (.14f + random.nextFloat() * .22f)
-                p.color = withAlpha(0xff1a060c.toInt(), .22f + random.nextFloat() * .2f)
-                c.drawOval(x - half, y, x + half, y + fh * (.006f + random.nextFloat() * .010f), p)
-            }
-        }
-        land = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { bitmap ->
-            val c = Canvas(bitmap)
-            spires(c, fw * .5f, fh * .46f, fw * .068f, 0xff2b0a15.toInt(), 5.2f, random)
-            spires(c, fw * .17f, fh * .47f, fw * .062f, 0xff180609.toInt(), 3.7f, random)
-            spires(c, fw * .84f, fh * .47f, fw * .062f, 0xff180609.toInt(), 3.9f, random)
-            p.shader = LinearGradient(0f, fh * .40f, 0f, fh, intArrayOf(0x0014060a, 0xff150609.toInt(), 0xff060304.toInt()), floatArrayOf(0f, .16f, 1f), Shader.TileMode.CLAMP)
-            c.drawRect(0f, fh * .40f, fw, fh, p)
-            p.shader = null
-            // Faint chequered floor running to the horizon
-            for (row in 0..6) {
-                val y0 = fh * (.52f + row * row * .0095f); val y1 = fh * (.52f + (row + 1) * (row + 1) * .0095f)
-                val k0 = .30f + row * .30f; val k1 = .30f + (row + 1) * .30f
-                for (column in -7..6) if ((row + column) and 1 == 0) {
-                    p.color = withAlpha(0xffa01822.toInt(), .05f + row * .012f)
-                    c.drawPath(Path().apply {
-                        moveTo(fw * (.5f + column * .16f * k0), y0); lineTo(fw * (.5f + (column + 1) * .16f * k0), y0)
-                        lineTo(fw * (.5f + (column + 1) * .16f * k1), y1); lineTo(fw * (.5f + column * .16f * k1), y1); close()
-                    }, p)
+    /** Decoded paintings. Only the two most recent backgrounds are kept, because each needs about 8 MB. */
+    private val paintings = HashMap<Int, Bitmap>()
+    private val recentScenes = ArrayList<Int>()
+    private val target = RectF()
+    private val source = Rect()
+
+    private fun painting(id: Int): Bitmap? = paintings[id] ?: try {
+        BitmapFactory.decodeResource(resources, id, BitmapFactory.Options().apply { inScaled = false })?.also { paintings[id] = it }
+    } catch (_: OutOfMemoryError) { null }
+
+    enum class Scene(val image: Int) {
+        HOME(R.drawable.bg_home), MATCH(R.drawable.bg_match), TITLE(R.drawable.bg_title), VICTORY(R.drawable.bg_victory), DEFEAT(R.drawable.bg_defeat)
+    }
+
+    /** Fills the screen with a painted scene; [animated] adds a slow camera drift, flickering light, smoke and embers. */
+    fun background(c: Canvas, w: Int, h: Int, now: Long, dim: Float, animated: Boolean, scene: Scene = Scene.HOME, alpha: Float = 1f) {
+        val fw = w.toFloat(); val fh = h.toFloat(); val s = now / 1000f
+        recentScenes.remove(scene.image); recentScenes.add(scene.image)
+        while (recentScenes.size > 2) paintings.remove(recentScenes.removeAt(0))
+        val image = painting(scene.image)
+        if (image == null) { p.color = INK; c.drawRect(0f, 0f, fw, fh, p) } else {
+            val zoom = if (animated) 1.035f + .03f * sin(s * .16f) else 1f
+            val scale = maxOf(fw / image.width, fh / image.height) * zoom
+            val iw = image.width * scale; val ih = image.height * scale
+            val left = (fw - iw) / 2f + (if (animated) sin(s * .11f) * fw * .010f else 0f)
+            val top = (fh - ih) / 2f
+            target.set(left, top, left + iw, top + ih)
+            bitmapPaint.isFilterBitmap = true
+            bitmapPaint.alpha = (alpha * 255f).toInt()
+            c.drawBitmap(image, null, target, bitmapPaint)
+            bitmapPaint.alpha = 255
+            if (animated) {
+                fun light(x: Float, y: Float, radius: Float, color: Int, strength: Float) {
+                    val cx = left + iw * x; val cy = top + ih * y; val r = iw * radius
+                    p.style = Paint.Style.FILL
+                    p.shader = RadialGradient(cx, cy, r, withAlpha(color, strength * alpha), withAlpha(color, 0f), Shader.TileMode.CLAMP)
+                    c.drawCircle(cx, cy, r, p)
+                    p.shader = null
+                }
+                fun flicker(seed: Float) = .5f + .25f * sin(s * 9f + seed) + .25f * sin(s * 13.7f + seed * 2.3f)
+                when (scene) {
+                    Scene.HOME -> {
+                        light(.065f, .67f, .20f, 0xffff7a20.toInt(), .20f + .30f * flicker(0f))
+                        light(.935f, .67f, .20f, 0xffff7a20.toInt(), .20f + .30f * flicker(4f))
+                        light(.62f, .155f, .42f, 0xffff3a30.toInt(), .12f + .08f * sin(s * .9f))
+                    }
+                    Scene.TITLE -> light(.50f, .54f, .62f, 0xffff2a20.toInt(), .14f + .12f * sin(s * 1.4f))
+                    Scene.VICTORY -> light(.50f, .25f, .60f, GLOW, .22f + .14f * sin(s * 2.1f))
+                    Scene.DEFEAT -> light(.70f, .12f, .50f, 0xffd04a58.toInt(), .12f + .08f * sin(s * .8f))
+                    Scene.MATCH -> light(.50f, .28f, .50f, 0xffff2a38.toInt(), .10f + .08f * sin(s * 1.1f))
                 }
             }
-            for (side in floatArrayOf(0f, 1f)) hall(c, fw, fh, side)
         }
-    }
-
-    /** Cluster of narrow gothic towers with lit arched windows. */
-    private fun spires(c: Canvas, x: Float, ground: Float, u: Float, color: Int, tallest: Float, random: Random) {
-        val heights = floatArrayOf(.42f, .66f, 1f, .74f, .5f)
-        heights.forEachIndexed { i, share ->
-            val height = share * tallest; val left = x + (i - 2.5f) * u
-            p.color = color
-            c.drawRect(left, ground - height * u, left + u * .92f, ground + u * 2f, p)
-            c.drawPath(Path().apply {
-                moveTo(left - u * .1f, ground - height * u); lineTo(left + u * .46f, ground - (height + 2.3f) * u); lineTo(left + u * 1.02f, ground - height * u); close()
-            }, p)
-            for (edge in floatArrayOf(0f, .92f)) c.drawPath(Path().apply {
-                moveTo(left + (edge - .1f) * u, ground - height * u); lineTo(left + edge * u, ground - (height + .8f) * u); lineTo(left + (edge + .1f) * u, ground - height * u); close()
-            }, p)
-            for (row in 0 until height.toInt()) if (random.nextFloat() < .7f) {
-                p.color = withAlpha(0xffff5a30.toInt(), .45f + random.nextFloat() * .45f)
-                val wx = left + u * .46f; val wy = ground - (row + .55f) * u
-                c.drawPath(Path().apply {
-                    moveTo(wx - u * .1f, wy + u * .2f); lineTo(wx - u * .1f, wy - u * .08f); lineTo(wx, wy - u * .28f)
-                    lineTo(wx + u * .1f, wy - u * .08f); lineTo(wx + u * .1f, wy + u * .2f); close()
-                }, p)
-            }
-        }
-    }
-
-    /** Stone column with gilded bands and a hanging banner; [side] 0 is left, 1 is right. */
-    private fun hall(c: Canvas, w: Float, h: Float, side: Float) {
-        val s = if (side == 0f) 1f else -1f
-        fun x(v: Float) = side * w + s * v * w
-        fun slab(from: Float, to: Float, top: Float, bottom: Float) = c.drawRect(minOf(x(from), x(to)), top, maxOf(x(from), x(to)), bottom, p)
-        p.shader = LinearGradient(x(0f), 0f, x(.075f), 0f, intArrayOf(0xff0a0506.toInt(), 0xff3a1d1c.toInt(), 0xff120809.toInt()), floatArrayOf(0f, .6f, 1f), Shader.TileMode.CLAMP)
-        slab(0f, .07f, 0f, h)
-        p.shader = null
-        for (y in floatArrayOf(.045f, .43f)) {
-            p.shader = LinearGradient(0f, h * y, 0f, h * y + w * .035f, intArrayOf(0xffffdf95.toInt(), 0xff7a4316.toInt()), null, Shader.TileMode.CLAMP)
-            slab(0f, .082f, h * y, h * y + w * .03f)
-            p.shader = null
-        }
-        val top = h * .062f + w * .01f; val bottom = h * .30f
-        p.shader = LinearGradient(x(.085f), 0f, x(.205f), 0f, intArrayOf(0xff3a050b.toInt(), 0xff760c16.toInt(), 0xff30040a.toInt()), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP)
-        val cloth = Path().apply { moveTo(x(.085f), top); lineTo(x(.205f), top); lineTo(x(.205f), bottom); lineTo(x(.145f), bottom - w * .06f); lineTo(x(.085f), bottom); close() }
-        c.drawPath(cloth, p)
-        p.shader = null
-        p.style = Paint.Style.STROKE; p.strokeWidth = w * .004f; p.color = 0xffb97f35.toInt()
-        c.drawPath(cloth, p)
-        p.style = Paint.Style.FILL
-        crownShape(c, x(.145f), h * .13f, w * .036f, 0xffd09a45.toInt())
-        p.color = 0xff1a0508.toInt()
-        c.drawPath(Effects.polygon(x(.145f), h * .19f, w * .034f, w * .012f, 4, 0f), p)
-        p.color = 0xffd09a45.toInt()
-        c.drawPath(Effects.polygon(x(.145f), h * .19f, w * .018f, w * .006f, 4, 0f), p)
-    }
-
-    private fun crownShape(c: Canvas, x: Float, y: Float, s: Float, color: Int) {
-        p.color = color
-        c.drawPath(Path().apply {
-            moveTo(x - s * .8f, y + s * .6f); lineTo(x - s, y - s * .4f); lineTo(x - s * .45f, y + s * .05f); lineTo(x, y - s * .8f)
-            lineTo(x + s * .45f, y + s * .05f); lineTo(x + s, y - s * .4f); lineTo(x + s * .8f, y + s * .6f); close()
-        }, p)
-    }
-
-    fun background(c: Canvas, w: Int, h: Int, now: Long, dim: Float, animated: Boolean) {
-        prepareScene(w, h)
-        val fw = w.toFloat(); val fh = h.toFloat(); val s = now / 1000f
-        sky?.let { c.drawBitmap(it, 0f, 0f, bitmapPaint) }
-        land?.let { c.drawBitmap(it, 0f, 0f, bitmapPaint) }
-        if (animated) {
-            for (side in floatArrayOf(.035f, .965f)) flame(c, fw * side, fh * .425f, fw * .032f, s + side * 7f)
-            for (band in 0..2) smoke(c, fw, fh, s, band)
+        if (animated && scene != Scene.DEFEAT) {
+            if (scene == Scene.HOME) for (band in 0..2) smoke(c, fw, fh, s, band)
             for (i in 0..25) {
                 val phase = (s * (.05f + i % 5 * .013f) + i * .137f) % 1f
                 val x = fw * ((i * .291f + .05f) % 1f) + sin(s * 1.3f + i) * fw * .03f
                 val y = fh * (1.02f - phase * .95f)
-                val alpha = sin(phase * 3.1416f) * (.65f + .35f * sin(s * 7f + i * 2f))
-                p.color = withAlpha(0xffff5a28.toInt(), alpha * .22f); c.drawCircle(x, y, fw * .012f, p)
-                p.color = withAlpha(if (i % 3 == 0) GLOW else 0xffff7a38.toInt(), alpha)
+                val glow = sin(phase * 3.1416f) * (.65f + .35f * sin(s * 7f + i * 2f)) * alpha
+                p.color = withAlpha(0xffff5a28.toInt(), glow * .22f); c.drawCircle(x, y, fw * .010f, p)
+                p.color = withAlpha(if (i % 3 == 0) GLOW else 0xffff7a38.toInt(), glow)
                 c.drawPath(Effects.polygon(x, y, fw * (.004f + i % 4 * .0012f), fw * .002f, 2, s * 60f + i * 40f), p)
             }
         }
         if (dim > 0f) { p.color = withAlpha(INK, dim); c.drawRect(0f, 0f, fw, fh, p) }
-    }
-
-    private fun flame(c: Canvas, x: Float, y: Float, r: Float, s: Float) {
-        p.shader = RadialGradient(x, y - r * .4f, r * 4.5f, intArrayOf(withAlpha(0xffff6a20.toInt(), .42f + .1f * sin(s * 9f)), 0x00ff6a20), null, Shader.TileMode.CLAMP)
-        c.drawCircle(x, y - r * .4f, r * 4.5f, p)
-        p.shader = null
-        val colors = intArrayOf(0xffd8301a.toInt(), 0xffff8a2a.toInt(), 0xffffe08a.toInt())
-        for (layer in 0..2) {
-            val k = 1f - layer * .3f; val sway = sin(s * (6f + layer * 2f)) * r * .18f; val tall = r * (2.1f + .35f * sin(s * 8f + layer)) * k
-            p.color = colors[layer]
-            c.drawPath(Path().apply {
-                moveTo(x - r * .6f * k, y); cubicTo(x - r * .9f * k, y - tall * .4f, x + sway - r * .1f, y - tall * .5f, x + sway, y - tall)
-                cubicTo(x + sway + r * .15f, y - tall * .5f, x + r * .9f * k, y - tall * .4f, x + r * .6f * k, y); close()
-            }, p)
-        }
-        p.shader = LinearGradient(x - r, y, x + r, y, intArrayOf(0xff6b3a12.toInt(), 0xffffd98a.toInt(), 0xff6b3a12.toInt()), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP)
-        c.drawPath(Path().apply { moveTo(x - r * 1.1f, y - r * .1f); lineTo(x + r * 1.1f, y - r * .1f); lineTo(x + r * .4f, y + r * .9f); lineTo(x - r * .4f, y + r * .9f); close() }, p)
-        p.shader = null
     }
 
     /** Slow red silk of smoke near the bottom of the screen. */
@@ -392,17 +304,101 @@ internal class GothicArt {
 
     // ---------------------------------------------------------------- guardians
 
+    private fun figureImage(name: String) = when (name) { KING -> R.drawable.char_orion; PLAYER -> R.drawable.char_you; else -> R.drawable.char_lyra }
+
+    /** Height of a figure drawn [width] wide. */
+    fun figureHeight(width: Float) = width * 1192f / 900f
+
+    private val meshColumns = 9
+    private val meshRows = 12
+    private val mesh = FloatArray((meshColumns + 1) * (meshRows + 1) * 2)
+
+    /**
+     * Painted character, cut out from its background. While animated the figure breathes and the
+     * loose hair and cloak at the trailing side drift; the head stays nearly still.
+     */
+    fun figure(c: Canvas, name: String, left: Float, top: Float, width: Float, now: Long, animated: Boolean = true, flip: Boolean = false, alpha: Float = 1f) {
+        val image = painting(figureImage(name)) ?: return
+        val height = figureHeight(width); val s = if (animated) now / 1000f + (if (name == KING) 2f else 0f) else 0f
+        c.save()
+        if (flip) c.scale(-1f, 1f, left + width / 2f, top)
+        bitmapPaint.isFilterBitmap = true
+        bitmapPaint.alpha = (alpha.coerceIn(0f, 1f) * 255f).toInt()
+        val breath = sin(s * 1.5f)
+        var i = 0
+        for (row in 0..meshRows) for (column in 0..meshColumns) {
+            val u = column / meshColumns.toFloat(); val v = row / meshRows.toFloat()
+            // Zero around the face, growing towards the loose side of the picture.
+            val loose = ((u - .52f) / .48f).coerceIn(0f, 1f) * (v / .8f).coerceIn(0f, 1f)
+            val chest = kotlin.math.exp(-((v - .62f) * (v - .62f)) / .05f)
+            val dx = loose * (sin(s * 1.2f - v * 4f) * .020f + sin(s * 2.1f - v * 7f) * .008f) + (u - .45f) * chest * breath * .012f
+            val dy = -chest * breath * .005f - (1f - v) * breath * .003f + loose * sin(s * 1.6f - u * 5f) * .006f
+            mesh[i++] = left + (u + dx) * width
+            mesh[i++] = top + v * height + dy * width
+        }
+        c.drawBitmapMesh(image, meshColumns, meshRows, mesh, 0, null, 0, bitmapPaint)
+        bitmapPaint.alpha = 255
+        if (animated && name != PLAYER) {
+            val eyes = if (name == KING) floatArrayOf(.301f, .266f, .392f, .256f) else floatArrayOf(.349f, .298f, .465f, .288f)
+            val color = if (name == KING) 0xffff9a20.toInt() else 0xffff1a28.toInt()
+            val glow = (.22f + .20f * sin(s * 2.2f)) * alpha
+            for (e in 0..1) {
+                val ex = left + eyes[e * 2] * width; val ey = top + eyes[e * 2 + 1] * height - .003f * breath * width
+                p.style = Paint.Style.FILL
+                p.shader = RadialGradient(ex, ey, width * .042f, withAlpha(color, glow), withAlpha(color, 0f), Shader.TileMode.CLAMP)
+                c.drawCircle(ex, ey, width * .042f, p)
+                p.shader = null
+            }
+        }
+        c.restore()
+    }
+
+    /** Free-standing painted king piece, [width] wide, with its base on [bottom]. */
+    fun kingPiece(c: Canvas, x: Float, bottom: Float, width: Float) {
+        val image = painting(R.drawable.char_king_piece) ?: return
+        val height = width * image.height / image.width
+        target.set(x - width / 2f, bottom - height, x + width / 2f, bottom)
+        bitmapPaint.isFilterBitmap = true
+        c.drawBitmap(image, null, target, bitmapPaint)
+    }
+
+    private val portraits = HashMap<String, Bitmap>()
+
+    /** Round head-and-shoulders crop, prepared once and scaled as needed. */
+    private fun portrait(name: String): Bitmap? = portraits[name] ?: painting(figureImage(name))?.let { image ->
+        Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val canvas = Canvas(bitmap)
+            canvas.clipPath(Path().apply { addCircle(180f, 180f, 176f, Path.Direction.CW) })
+            p.style = Paint.Style.FILL
+            p.shader = RadialGradient(180f, 130f, 210f, if (name == PLAYER) 0xff6b5236.toInt() else 0xff7c1222.toInt(), 0xff12060a.toInt(), Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, 360f, 360f, p)
+            p.shader = null
+            val cx = when (name) { KING -> .385f; PLAYER -> .46f; else -> .42f }; val cy = when (name) { KING -> .275f; PLAYER -> .295f; else -> .255f }
+            val half = image.width * .335f
+            source.set((image.width * cx - half).toInt(), (image.height * cy - half).toInt(), (image.width * cx + half).toInt(), (image.height * cy + half).toInt())
+            bitmapPaint.isFilterBitmap = true
+            // Destination matches the source rectangle, so a crop reaching above the picture stays in proportion.
+            val scale = 360f / source.width()
+            target.set(-source.left * scale, -source.top * scale, (image.width - source.left) * scale, (image.height - source.top) * scale)
+            canvas.drawBitmap(image, null, target, bitmapPaint)
+            portraits[name] = bitmap
+        }
+    }
+
     /** Portrait in a gold laurel ring. */
     fun guardian(c: Canvas, name: String, x: Float, y: Float, r: Float, now: Long, animated: Boolean = true) {
-        val s = if (animated) now / 1000f else 0f
         p.style = Paint.Style.FILL
-        p.shader = RadialGradient(x, y - r * .2f, r * 1.1f, intArrayOf(if (name == PLAYER) 0xff5a4a3c.toInt() else 0xff7c1222.toInt(), 0xff12060a.toInt()), null, Shader.TileMode.CLAMP)
-        c.drawCircle(x, y, r, p)
-        p.shader = null
-        c.save()
-        c.clipPath(Path().apply { addCircle(x, y, r * .97f, Path.Direction.CW) })
-        bust(c, name, x, y + r * .10f, r * .86f, s)
-        c.restore()
+        portrait(name)?.let {
+            target.set(x - r, y - r, x + r, y + r)
+            bitmapPaint.isFilterBitmap = true
+            c.drawBitmap(it, null, target, bitmapPaint)
+        }
+        if (animated) {
+            p.style = Paint.Style.STROKE; p.strokeWidth = r * .10f
+            p.color = withAlpha(FLAME, .22f + .18f * sin(now / 380f))
+            c.drawCircle(x, y, r * 1.10f, p)
+            p.style = Paint.Style.FILL
+        }
         val edge = goldEdge(RectF(x - r, y - r, x + r, y + r))
         p.shader = edge; p.style = Paint.Style.STROKE; p.strokeWidth = r * .09f
         c.drawCircle(x, y, r * 1.02f, p)
@@ -420,141 +416,6 @@ internal class GothicArt {
         }
         p.shader = null
         gem(c, x, y - r * 1.12f, r * .12f); gem(c, x, y + r * 1.12f, r * .12f)
-    }
-
-    /**
-     * Crowned head and shoulders. [s] is animation time in seconds (0 for a still portrait).
-     * The face spans about 0.9 r in height and the shoulders reach roughly 1.2 r to each side.
-     */
-    fun bust(c: Canvas, name: String, x: Float, y: Float, r: Float, s: Float) {
-        val king = name == KING; val player = name == PLAYER
-        fun px(v: Float) = x + v * r
-        fun py(v: Float) = y + v * r
-        val sway = sin(s * 1.1f) * .035f
-        val hair = if (king) intArrayOf(0xff3a2a2c.toInt(), 0xff120b0d.toInt()) else if (player) intArrayOf(0xfff6d58c.toInt(), 0xff8a5520.toInt()) else intArrayOf(0xfff0eaf0.toInt(), 0xff6f6272.toInt())
-        val armour = if (player) intArrayOf(0xfff4ead8.toInt(), 0xff8d7a66.toInt()) else intArrayOf(0xff3b2c30.toInt(), 0xff0c0608.toInt())
-        val skin = intArrayOf(0xfff7cfb4.toInt(), 0xffc98a70.toInt(), 0xff4a1e20.toInt())
-        val iris = if (player) 0xff5ab4f0.toInt() else 0xffff2a2a.toInt()
-        val gold = LinearGradient(px(-.5f), py(-1.1f), px(.5f), py(-.4f), intArrayOf(0xffffeaa8.toInt(), 0xffc07a2c.toInt(), 0xffffd374.toInt(), 0xff7c4314.toInt()), floatArrayOf(0f, .4f, .65f, 1f), Shader.TileMode.CLAMP)
-        fun fill(shader: Shader?, color: Int, path: Path) { p.style = Paint.Style.FILL; p.color = color; p.shader = shader; c.drawPath(path, p); p.shader = null }
-        fun line(width: Float, color: Int, path: Path, shader: Shader? = null) { p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = r * width; p.color = color; p.shader = shader; c.drawPath(path, p); p.shader = null; p.strokeCap = Paint.Cap.BUTT; p.style = Paint.Style.FILL }
-        val hairShade = LinearGradient(px(-.6f), py(-.6f), px(.7f), py(.9f), hair, null, Shader.TileMode.CLAMP)
-
-        // Hair behind the shoulders, drifting to the right
-        val long = if (king) .42f else 1.05f
-        fill(hairShade, 0, Path().apply {
-            moveTo(px(-.10f), py(-.80f))
-            cubicTo(px(-.62f), py(-.82f), px(-.66f), py(-.20f), px(-.60f), py(.10f))
-            cubicTo(px(-.56f), py(.4f), px(-.86f + sway), py(long * .7f), px(-.66f + sway), py(long))
-            cubicTo(px(-.3f), py(long * .8f), px(.3f), py(long * .8f), px(.70f + sway * 2f), py(long))
-            cubicTo(px(1.02f + sway * 3f), py(long * .62f), px(.60f), py(.35f), px(.62f), py(.02f))
-            cubicTo(px(.66f), py(-.45f), px(.50f), py(-.84f), px(-.10f), py(-.80f)); close()
-        })
-        if (!king) for (i in 0..4) line(.028f, hair[0], Path().apply {
-            val k = i * .09f
-            moveTo(px(.50f), py(-.30f + k)); cubicTo(px(.72f), py(.05f + k), px(.62f + sway * 2f), py(.35f + k), px(.98f + k * .6f + sway * 5f), py(.42f + k * 1.4f + sway))
-        }, hairShade)
-
-        // Shoulders and neck
-        fill(LinearGradient(px(-.2f), py(.2f), px(.25f), py(.75f), skin, floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP), 0, Path().apply {
-            moveTo(px(-.19f), py(.10f)); lineTo(px(.19f), py(.10f)); cubicTo(px(.20f), py(.45f), px(.35f), py(.55f), px(.62f), py(.62f)); lineTo(px(.40f), py(1.1f)); lineTo(px(-.40f), py(1.1f)); lineTo(px(-.62f), py(.62f))
-            cubicTo(px(-.35f), py(.55f), px(-.20f), py(.45f), px(-.19f), py(.10f)); close()
-        })
-        val armourShade = LinearGradient(px(-1f), py(.5f), px(1f), py(1.3f), armour, null, Shader.TileMode.CLAMP)
-        for (side in floatArrayOf(-1f, 1f)) {
-            fill(armourShade, 0, Path().apply {
-                moveTo(px(side * .26f), py(.50f)); cubicTo(px(side * .5f), py(.52f), px(side * .9f), py(.50f), px(side * 1.15f), py(.86f))
-                lineTo(px(side * 1.20f), py(2.3f)); lineTo(px(0f), py(2.3f)); lineTo(px(0f), py(.98f)); cubicTo(px(side * .2f), py(.95f), px(side * .28f), py(.72f), px(side * .26f), py(.50f)); close()
-            })
-            line(.035f, 0, Path().apply { moveTo(px(side * .26f), py(.50f)); cubicTo(px(side * .28f), py(.72f), px(side * .2f), py(.95f), px(0f), py(.98f)) }, gold)
-            for (plate in 0..1) {
-                val o = plate * .20f
-                val path = Path().apply { moveTo(px(side * (.42f + o)), py(.60f + o * .5f)); cubicTo(px(side * (.62f + o)), py(.42f + o), px(side * (.86f + o)), py(.50f + o), px(side * (1.12f + o * .6f)), py(.62f + o)); cubicTo(px(side * (1.0f + o * .4f)), py(.80f + o), px(side * (.70f + o)), py(.86f + o), px(side * (.42f + o)), py(.60f + o * .5f)); close() }
-                fill(armourShade, 0, path); line(.026f, 0, path, gold)
-            }
-            if (king) for (row in 0..3) for (i in 0..15) {
-                val k = i / 15f; val jitter = sin(i * 2.7f + row * 1.9f) * .03f
-                val fx = side * (.20f + k * .86f); val fy = .40f + k * .20f + row * .085f + jitter
-                fill(null, (if ((i + row) % 3 == 0) 0xff6a5656 else if ((i + row) % 3 == 1) 0xff3a2c2e else 0xff211719).toInt(), Path().apply {
-                    moveTo(px(fx - .055f), py(fy)); lineTo(px(fx + .055f), py(fy)); lineTo(px(fx + side * .07f + jitter), py(fy + .19f)); close()
-                })
-            }
-        }
-        gem(c, px(0f), py(.98f), r * .085f)
-
-        // Face with one side in shadow
-        val jaw = if (king) .36f else .29f
-        val face = Path().apply {
-            moveTo(px(-.36f), py(-.42f)); cubicTo(px(-.42f), py(-.10f), px(-jaw - .04f), py(.10f), px(-jaw * .52f), py(.26f))
-            cubicTo(px(-.08f), py(.36f), px(.08f), py(.36f), px(jaw * .52f), py(.26f))
-            cubicTo(px(jaw + .04f), py(.10f), px(.42f), py(-.10f), px(.36f), py(-.42f)); cubicTo(px(.2f), py(-.62f), px(-.2f), py(-.62f), px(-.36f), py(-.42f)); close()
-        }
-        fill(LinearGradient(px(-.38f), py(-.3f), px(.42f), py(.1f), skin, floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP), 0, face)
-        // Hard shadow falling from the brow and nose across the far cheek
-        fill(LinearGradient(px(0f), 0f, px(.40f), 0f, intArrayOf(0x443a0c14, 0xaa2a0810.toInt()), null, Shader.TileMode.CLAMP), 0, Path().apply {
-            moveTo(px(.03f), py(-.52f)); lineTo(px(.05f), py(-.20f)); lineTo(px(.085f), py(.02f)); lineTo(px(.02f), py(.07f)); cubicTo(px(.05f), py(.14f), px(.04f), py(.24f), px(.02f), py(.335f))
-            cubicTo(px(.10f), py(.33f), px(jaw * .4f), py(.29f), px(jaw * .52f), py(.26f)); cubicTo(px(jaw + .04f), py(.10f), px(.42f), py(-.10f), px(.36f), py(-.42f)); cubicTo(px(.25f), py(-.56f), px(.12f), py(-.57f), px(.03f), py(-.52f)); close()
-        })
-        fill(LinearGradient(0f, py(.26f), 0f, py(.62f), intArrayOf(0xcc2a0a10.toInt(), 0x002a0a10), null, Shader.TileMode.CLAMP), 0, Path().apply {
-            moveTo(px(-jaw * .52f), py(.26f)); cubicTo(px(-.08f), py(.36f), px(.08f), py(.36f), px(jaw * .52f), py(.26f)); lineTo(px(.20f), py(.30f)); cubicTo(px(.21f), py(.48f), px(.34f), py(.55f), px(.5f), py(.60f)); lineTo(px(-.12f), py(.62f)); lineTo(px(-.19f), py(.30f)); close()
-        })
-        val blink = s > 0f && s % 4.6f > 4.45f
-        for (side in floatArrayOf(-1f, 1f)) {
-            val ex = side * .165f; val tilt = side * .03f
-            fill(null, 0x66401018, Path().apply { moveTo(px(ex - .13f), py(-.13f)); cubicTo(px(ex - .06f), py(-.25f), px(ex + .06f), py(-.25f), px(ex + .13f), py(-.13f)); cubicTo(px(ex + .05f), py(-.07f), px(ex - .05f), py(-.07f), px(ex - .13f), py(-.13f)); close() })
-            if (!blink) {
-                fill(null, (if (side < 0) 0xfff4e4d8 else 0xffb89a94).toInt(), Path().apply { moveTo(px(ex - side * .095f), py(-.12f)); cubicTo(px(ex - .03f), py(-.19f), px(ex + .03f), py(-.19f), px(ex + side * .105f), py(-.155f)); cubicTo(px(ex + .03f), py(-.09f), px(ex - .03f), py(-.085f), px(ex - side * .095f), py(-.12f)); close() })
-                if (!player) {
-                    p.shader = RadialGradient(px(ex), py(-.142f), r * .13f, intArrayOf(0x88ff2a1a.toInt(), 0x00ff2a1a), null, Shader.TileMode.CLAMP)
-                    c.drawCircle(px(ex), py(-.142f), r * .13f, p); p.shader = null
-                }
-                p.color = iris; c.drawCircle(px(ex), py(-.142f), r * .040f, p)
-                p.color = 0xff160507.toInt(); c.drawCircle(px(ex), py(-.142f), r * .019f, p)
-                p.color = 0xffffffff.toInt(); c.drawCircle(px(ex - .014f), py(-.158f), r * .010f, p)
-            }
-            line(if (king) .020f else .030f, 0xff1c0a0c.toInt(), Path().apply { moveTo(px(ex - side * .10f), py(-.115f)); cubicTo(px(ex - .03f), py(if (blink) -.10f else -.20f), px(ex + .03f), py(if (blink) -.10f else -.20f), px(ex + side * (if (king) .11f else .135f)), py(-.165f)) })
-            line(if (king) .050f else .026f, if (king) 0xff1c1012.toInt() else if (player) 0xff8a5a28.toInt() else 0xff6c5a62.toInt(), Path().apply { moveTo(px(ex - side * .09f), py(-.235f + side * tilt)); cubicTo(px(ex), py(-.30f), px(ex + side * .06f), py(-.30f), px(ex + side * .15f), py(-.255f)) })
-        }
-        line(.016f, 0x885a2420.toInt(), Path().apply { moveTo(px(.035f), py(-.16f)); cubicTo(px(.05f), py(-.05f), px(.065f), py(0f), px(.045f), py(.035f)); lineTo(px(-.02f), py(.045f)) })
-        fill(null, if (king) 0xffa8584e.toInt() else 0xffc01828.toInt(), Path().apply {
-            moveTo(px(-.10f), py(.135f)); cubicTo(px(-.05f), py(.105f), px(-.02f), py(.105f), px(0f), py(.12f)); cubicTo(px(.02f), py(.105f), px(.05f), py(.105f), px(.10f), py(.135f))
-            cubicTo(px(.05f), py(if (king) .165f else .195f), px(-.05f), py(if (king) .165f else .195f), px(-.10f), py(.135f)); close()
-        })
-        line(.010f, 0xff4a0a10.toInt(), Path().apply { moveTo(px(-.10f), py(.135f)); cubicTo(px(-.03f), py(.148f), px(.03f), py(.148f), px(.10f), py(.135f)) })
-        if (king) fill(null, 0x55201014, Path().apply {
-            moveTo(px(-.36f), py(-.02f)); cubicTo(px(-.3f), py(.12f), px(-.2f), py(.08f), px(-.12f), py(.09f)); lineTo(px(.12f), py(.09f)); cubicTo(px(.2f), py(.08f), px(.3f), py(.12f), px(.36f), py(-.02f))
-            cubicTo(px(.36f), py(.2f), px(.16f), py(.36f), px(0f), py(.35f)); cubicTo(px(-.16f), py(.36f), px(-.36f), py(.2f), px(-.36f), py(-.02f)); close()
-        })
-
-        // Front hair: two curtains from a centre parting
-        for (side in floatArrayOf(-1f, 1f)) {
-            val end = if (king) .10f else .62f
-            fill(hairShade, 0, Path().apply {
-                moveTo(px(side * -.02f), py(-.66f)); cubicTo(px(side * .30f), py(-.70f), px(side * .52f), py(-.50f), px(side * .53f), py(-.12f))
-                cubicTo(px(side * .55f), py(end * .4f), px(side * .48f), py(end * .7f), px(side * (.60f) + sway), py(end)); cubicTo(px(side * .40f), py(end * .8f), px(side * .36f), py(end * .4f), px(side * .36f), py(-.05f))
-                cubicTo(px(side * .36f), py(-.28f), px(side * .22f), py(-.42f), px(side * -.02f), py(-.66f)); close()
-            })
-            for (i in 0..2) line(.012f, withAlpha(if (i == 1) 0xffffffff.toInt() else hair[1], .35f), Path().apply {
-                val k = i * .045f; moveTo(px(side * (.10f + k)), py(-.62f)); cubicTo(px(side * (.34f + k)), py(-.50f), px(side * (.38f + k)), py(-.20f), px(side * (.40f + k)), py(end * .45f))
-            })
-            if (!king) { gem(c, px(side * .37f), py(.12f), r * .036f); gem(c, px(side * .37f), py(.21f), r * .05f) }
-        }
-
-        // Crown
-        c.save()
-        c.translate(0f, r * .07f)
-        val crown = Path().apply {
-            moveTo(px(-.46f), py(-.52f)); lineTo(px(-.60f), py(-.88f)); lineTo(px(-.38f), py(-.74f)); lineTo(px(-.28f), py(-1.02f)); lineTo(px(-.14f), py(-.80f))
-            lineTo(px(0f), py(-1.20f)); lineTo(px(.14f), py(-.80f)); lineTo(px(.28f), py(-1.02f)); lineTo(px(.38f), py(-.74f)); lineTo(px(.60f), py(-.88f)); lineTo(px(.46f), py(-.52f))
-            cubicTo(px(.2f), py(-.64f), px(-.2f), py(-.64f), px(-.46f), py(-.52f)); close()
-        }
-        fill(gold, 0, crown); line(.018f, 0xff4a240c.toInt(), crown)
-        line(.03f, 0, Path().apply { moveTo(px(-.47f), py(-.57f)); cubicTo(px(-.2f), py(-.69f), px(.2f), py(-.69f), px(.47f), py(-.57f)) }, LinearGradient(px(-.4f), 0f, px(.4f), 0f, intArrayOf(0xfffff0b8.toInt(), 0xffb06a22.toInt()), null, Shader.TileMode.CLAMP))
-        gem(c, px(0f), py(-.84f), r * .085f)
-        for (side in floatArrayOf(-1f, 1f)) { gem(c, px(side * .27f), py(-.77f), r * .055f); gem(c, px(side * .45f), py(-.69f), r * .04f) }
-        c.restore()
-        // Red rim light on the hair
-        line(.016f, 0xaaff4a30.toInt(), Path().apply { moveTo(px(.50f), py(-.44f)); cubicTo(px(.60f), py(-.25f), px(.60f), py(-.05f), px(.61f), py(.05f)) })
     }
 
     // ---------------------------------------------------------------- pieces
