@@ -538,8 +538,7 @@ private class ChessView : View(AppContextHolder.context) {
         val pop = easeOut((now - selectedAt) / 200f)
         for (i in targets.map { it.to }.distinct()) {
             val isEnPassantCapture = targets.any { move ->
-                move.to == i && pos.board[move.from].uppercaseChar() == 'P' &&
-                    move.to == pos.ep && move.from % 8 != move.to % 8
+                ChessBoardPresentation.isEnPassantCaptureTarget(pos.board, pos.ep, move, i)
             }
             val isCaptureTarget = pos.board[i] != ' ' || isEnPassantCapture
             if (!isCaptureTarget) {
