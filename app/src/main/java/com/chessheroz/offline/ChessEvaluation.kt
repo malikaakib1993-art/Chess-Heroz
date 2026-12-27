@@ -15,6 +15,27 @@ internal object ChessEvaluation {
         else -> 0
     }
 
+    internal fun passedPawnBonus(board: CharArray, square: Int): Int {
+        require(board.size == 64) { "A chess board must contain exactly 64 squares" }
+        require(square in 0..63) { "Square must be between 0 and 63" }
+        val pawn = board[square]
+        if (pawn.lowercaseChar() != 'p') return 0
+        val side = if (pawn.isUpperCase()) 0 else 1
+        val sign = if (side == 0) 1 else -1
+        val row = square / 8
+        val file = square % 8
+        for (enemySquare in board.indices) {
+            val enemy = board[enemySquare]
+            if (enemy.lowercaseChar() != 'p' || enemy.isUpperCase() == pawn.isUpperCase()) continue
+            val enemyRow = enemySquare / 8
+            val enemyFile = enemySquare % 8
+            val ahead = if (side == 0) enemyRow < row else enemyRow > row
+            if (ahead && kotlin.math.abs(enemyFile - file) <= 1) return 0
+        }
+        val advance = if (side == 0) 6 - row else row - 1
+        return sign * (12 + advance * advance * 3)
+    }
+
     fun whiteScore(board: CharArray): Int {
         require(board.size == 64) { "A chess board must contain exactly 64 squares" }
         var score = 0
@@ -30,7 +51,7 @@ internal object ChessEvaluation {
             val sign = if (side == 0) 1 else -1
             val row = square / 8
             val file = square % 8
-            val center = 7 - (kotlin.math.abs(3 - row) + kotlin.math.abs(3 - file))
+            val center = 7 - ((kotlin.math.abs(7 - 2 * row) + kotlin.math.abs(7 - 2 * file)) / 2)
             val kind = piece.lowercaseChar()
             score += sign * value(piece)
             when (kind) {
@@ -67,28 +88,7 @@ internal object ChessEvaluation {
 
         // Reward passed pawns according to how close they are to promotion.
         for (square in board.indices) {
-            val pawn = board[square]
-            if (pawn.lowercaseChar() != 'p') continue
-            val side = if (pawn.isUpperCase()) 0 else 1
-            val sign = if (side == 0) 1 else -1
-            val row = square / 8
-            val file = square % 8
-            var blockedByEnemyPawn = false
-            for (enemySquare in board.indices) {
-                if (board[enemySquare].lowercaseChar() != 'p' ||
-                    board[enemySquare].isUpperCase() == pawn.isUpperCase()) continue
-                val enemyRow = enemySquare / 8
-                val enemyFile = enemySquare % 8
-                val ahead = if (side == 0) enemyRow < row else enemyRow > row
-                if (ahead && kotlin.math.abs(enemyFile - file) <= 1) {
-                    blockedByEnemyPawn = true
-                    break
-                }
-            }
-            if (!blockedByEnemyPawn) {
-                val advance = if (side == 0) 6 - row else row - 1
-                score += sign * (12 + advance * advance * 3)
-            }
+            score += passedPawnBonus(board, square)
         }
 
         // In simplified positions the king should become an active piece.
@@ -100,8 +100,8 @@ internal object ChessEvaluation {
                 val sign = if (side == 0) 1 else -1
                 val row = square / 8
                 val file = square % 8
-                val centerDistance = kotlin.math.abs(3 - row) + kotlin.math.abs(3 - file)
-                score += sign * (6 - centerDistance) * 5
+                val centerDistance = kotlin.math.abs(7 - 2 * row) + kotlin.math.abs(7 - 2 * file)
+                score += sign * (14 - centerDistance) * 3
             }
         }
         return score
