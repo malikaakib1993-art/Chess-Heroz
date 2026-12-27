@@ -1,6 +1,7 @@
 package com.chessheroz.offline
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.graphics.*
 import android.view.MotionEvent
@@ -164,12 +165,45 @@ private class ChessView : View(context = AppContextHolder.context) {
         else {
             val m=targets.firstOrNull{it.to==sq}
             if(m!=null) {
-                playedMoves.add(uci(m)); pos=apply(pos,m); history.add(pos.copyDeep()); announceOpeningIfNew(); selected=-1;targets= emptyList()
-                message=if(legal(pos).isEmpty()) "GAME OVER" else "CAISSA • BLACK TO MOVE"
-                invalidate(); postDelayed({ if(!pos.white && legal(pos).isNotEmpty()){val ai=chooseAi(pos);playedMoves.add(uci(ai));pos=apply(pos,ai);history.add(pos.copyDeep());announceOpeningIfNew();message=if(legal(pos).isEmpty())"GAME OVER" else "YOUR MOVE  •  WHITE";invalidate()} },350)
+                if (m.promotion != ' ') {
+                    val choices = charArrayOf('Q', 'R', 'B', 'N')
+                    AlertDialog.Builder(context)
+                        .setTitle("Choose promotion")
+                        .setItems(arrayOf("Queen", "Rook", "Bishop", "Knight")) { _, which ->
+                            completePlayerMove(m.copy(promotion = choices[which]))
+                        }
+                        .setOnCancelListener { invalidate() }
+                        .show()
+                } else {
+                    completePlayerMove(m)
+                }
             } else if(p!=' '&&p.isUpperCase()){selected=sq;targets=legal(pos).filter{it.from==sq}} else {selected=-1;targets= emptyList()}
         }
         invalidate(); return true
+    }
+
+    private fun completePlayerMove(move: Move) {
+        playedMoves.add(uci(move))
+        pos = apply(pos, move)
+        history.add(pos.copyDeep())
+        announceOpeningIfNew()
+        selected = -1
+        targets = emptyList()
+        message = if (legal(pos).isEmpty()) "GAME OVER" else "CAISSA • BLACK TO MOVE"
+        invalidate()
+        if (!pos.white && legal(pos).isNotEmpty()) {
+            postDelayed({
+                if (!pos.white && legal(pos).isNotEmpty()) {
+                    val ai = chooseAi(pos)
+                    playedMoves.add(uci(ai))
+                    pos = apply(pos, ai)
+                    history.add(pos.copyDeep())
+                    announceOpeningIfNew()
+                    message = if (legal(pos).isEmpty()) "GAME OVER" else "YOUR MOVE  •  WHITE"
+                    invalidate()
+                }
+            }, 350)
+        }
     }
 
     private fun uci(m: Move): String {
@@ -225,7 +259,7 @@ private class ChessView : View(context = AppContextHolder.context) {
         val out=mutableListOf<Move>()
         for(f in 0..63){val p=s.board[f];if(side(p)!=(if(s.white)1 else -1))continue
             val r=f/8;val c=f%8;val white=s.white
-            fun add(t:Int){if(inside(t)&&side(s.board[t])!=side(p)&&s.board[t].lowercaseChar()!='k'){if(p.lowercaseChar()=='p'&&(t/8==0||t/8==7))out.add(Move(f,t,'Q'))else out.add(Move(f,t))}}
+            fun add(t:Int){if(inside(t)&&side(s.board[t])!=side(p)&&s.board[t].lowercaseChar()!='k'){if(p.lowercaseChar()=='p'&&(t/8==0||t/8==7)){for(choice in charArrayOf('Q','R','B','N'))out.add(Move(f,t,choice))}else out.add(Move(f,t))}}
             when(p.lowercaseChar()){
                 'p'->{val d=if(white)-1 else 1;val one=(r+d)*8+c;if(inside(one)&&s.board[one]==' '){add(one);val two=(r+2*d)*8+c;if((white&&r==6)||(!white&&r==1))if(s.board[two]==' ')add(two)}
                     for(dc in listOf(-1,1)){val rr=r+d;val cc=c+dc;if(rr in 0..7&&cc in 0..7){val t=rr*8+cc;if(side(s.board[t])== -side(p)||t==s.ep)add(t)}}}
@@ -243,7 +277,7 @@ private class ChessView : View(context = AppContextHolder.context) {
             val queenRight = if (s.white) 2 else 8
             if ((s.castle and kingRight) != 0 &&
                 s.board[kingSquare + 1] == ' ' && s.board[kingSquare + 2] == ' ' &&
-                s.board[kingSquare + 3].lowercaseChar() == 'r' &&
+                side(s.board[kingSquare + 3]) == if (s.white) 1 else -1 && s.board[kingSquare + 3].lowercaseChar() == 'r' &&
                 !attacked(s, kingSquare, enemy) &&
                 !attacked(s, kingSquare + 1, enemy) &&
                 !attacked(s, kingSquare + 2, enemy)) {
@@ -252,7 +286,7 @@ private class ChessView : View(context = AppContextHolder.context) {
             if ((s.castle and queenRight) != 0 &&
                 s.board[kingSquare - 1] == ' ' && s.board[kingSquare - 2] == ' ' &&
                 s.board[kingSquare - 3] == ' ' &&
-                s.board[kingSquare - 4].lowercaseChar() == 'r' &&
+                side(s.board[kingSquare - 4]) == if (s.white) 1 else -1 && s.board[kingSquare - 4].lowercaseChar() == 'r' &&
                 !attacked(s, kingSquare, enemy) &&
                 !attacked(s, kingSquare - 1, enemy) &&
                 !attacked(s, kingSquare - 2, enemy)) {
