@@ -1,0 +1,175 @@
+package com.chessheroz.offline
+
+import android.app.Activity
+import android.os.Bundle
+import android.graphics.*
+import android.view.MotionEvent
+import android.view.View
+import kotlin.math.min
+import kotlin.random.Random
+
+class MainActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(12, 10, 16)
+        window.navigationBarColor = Color.rgb(12, 10, 16)
+        AppContextHolder.context = this\n        setContentView(ChessView())
+    }
+}
+
+private data class Move(val from: Int, val to: Int, val promotion: Char = ' ')
+private data class Position(
+    val board: CharArray, val white: Boolean, val castle: Int, val ep: Int,
+    val half: Int, val full: Int
+) {
+    fun copyDeep() = copy(board = board.copyOf())
+}
+
+private class ChessView : View(context = AppContextHolder.context) {
+    companion object { private const val LIGHT = 0xffe5cfaa.toInt(); private const val DARK = 0xff654638.toInt() }
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val history = mutableListOf<Position>()
+    private var pos = initial()
+    private var selected = -1
+    private var targets = emptyList<Move>()
+    private var message = "YOUR MOVE  •  WHITE"
+    private var boardRect = RectF()
+    private var buttonRects = emptyMap<String, RectF>()
+    private val glyph = mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",
+        'k' to "♚",'q' to "♛",'r' to "♜",'b' to "♝",'n' to "♞",'p' to "♟")
+
+    init { history.add(pos.copyDeep()) }
+
+    override fun onDraw(c: Canvas) {
+        super.onDraw(c)
+        c.drawColor(Color.rgb(12,10,16))
+        val w = width.toFloat(); val h = height.toFloat()
+        bg.shader = LinearGradient(0f,0f,w,h, intArrayOf(0xff21131b.toInt(),0xff0c0a10.toInt(),0xff171019.toInt()),null,Shader.TileMode.CLAMP)
+        c.drawRect(0f,0f,w,h,bg); bg.shader = null
+        text.color = 0xffffc66d.toInt(); text.typeface = Typeface.create("serif",Typeface.BOLD); text.textSize = w*.075f
+        c.drawText("CHESS HEROZ",w/2,w*.105f,text)
+        text.color = 0xffd7c5a6.toInt(); text.textSize = w*.027f; text.typeface = Typeface.create("sans-serif",Typeface.NORMAL)
+        c.drawText("OFFLINE • THE KINGDOM AWAITS",w/2,w*.145f,text)
+        val top = w*.205f
+        text.color = 0xffffd38a.toInt(); text.textSize = w*.043f; text.typeface = Typeface.create("serif",Typeface.BOLD)
+        c.drawText("CAISSA",w/2,top,text)
+        text.color = 0xffbca98f.toInt(); text.textSize = w*.031f
+        c.drawText(message,w/2,top+w*.055f,text)
+        val size = min(w*.91f,(h-top-w*.47f)).coerceAtLeast(w*.6f)
+        val left = (w-size)/2; val boardTop = top+w*.105f
+        boardRect = RectF(left,boardTop,left+size,boardTop+size)
+        val cell = size/8f
+        for (r in 0..7) for (f in 0..7) {
+            val i=r*8+f; val x=left+f*cell; val y=boardTop+r*cell
+            bg.color = if ((r+f)%2==0) LIGHT else DARK
+            c.drawRect(x,y,x+cell,y+cell,bg)
+            if (selected==i) { bg.color=0x88f5c542.toInt(); c.drawRect(x,y,x+cell,y+cell,bg) }
+            if (targets.any{it.to==i}) {
+                bg.color=0x9950a36a.toInt()
+                if(pos.board[i]==' ') c.drawCircle(x+cell/2,y+cell/2,cell*.13f,bg)
+                else { bg.style=Paint.Style.STROKE; bg.strokeWidth=cell*.07f; c.drawCircle(x+cell/2,y+cell/2,cell*.43f,bg); bg.style=Paint.Style.FILL }
+            }
+            val p=pos.board[i]
+            if(p!=' ') {
+                text.textSize=cell*.78f; text.typeface=Typeface.create("serif",Typeface.NORMAL)
+                text.color=if(p.isUpperCase()) 0xfffff3d9.toInt() else 0xff17131a.toInt()
+                text.setShadowLayer(cell*.035f,0f,cell*.025f,if(p.isUpperCase()) 0xff38271c.toInt() else 0xffe8cda0.toInt())
+                c.drawText(glyph[p]?:p.toString(),x+cell/2,y+cell*.78f,text); text.clearShadowLayer()
+            }
+        }
+        bg.color=0xffffc66d.toInt(); bg.style=Paint.Style.STROKE; bg.strokeWidth=2f
+        c.drawRoundRect(boardRect,5f,5f,bg); bg.style=Paint.Style.FILL
+        val labels=listOf("UNDO","NEW GAME","HINT")
+        val bw=w*.27f; val gap=w*.025f; val total=bw*3+gap*2; val start=(w-total)/2
+        val by=boardRect.bottom+w*.065f; val bh=w*.12f
+        val rects=mutableMapOf<String,RectF>()
+        labels.forEachIndexed { idx,label ->
+            val r=RectF(start+idx*(bw+gap),by,start+idx*(bw+gap)+bw,by+bh); rects[label]=r
+            bg.color=0xff39252a.toInt(); c.drawRoundRect(r,10f,10f,bg)
+            bg.color=0xffffbd62.toInt(); bg.style=Paint.Style.STROKE; bg.strokeWidth=2f; c.drawRoundRect(r,10f,10f,bg); bg.style=Paint.Style.FILL
+            text.color=0xffffd99a.toInt(); text.textSize=w*.032f; text.typeface=Typeface.create("sans-serif",Typeface.BOLD)
+            c.drawText(label,r.centerX(),r.centerY()+w*.012f,text)
+        }
+        buttonRects=rects
+        text.color=0xff8f806f.toInt(); text.textSize=w*.027f; text.typeface=Typeface.create("sans-serif",Typeface.NORMAL)
+        c.drawText("LOCAL PRACTICE  •  NO INTERNET REQUIRED",w/2,(by+bh+w*.07f).coerceAtMost(h-12),text)
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if(e.action!=MotionEvent.ACTION_UP) return true
+        buttonRects.forEach { (name,r) -> if(r.contains(e.x,e.y)) { when(name) {
+            "UNDO" -> { if(history.size>1) { history.removeAt(history.lastIndex); pos=history.last().copyDeep(); message=if(pos.white)"YOUR MOVE  •  WHITE" else "CAISSA THINKS"; selected=-1; targets= emptyList() } }
+            "NEW GAME" -> { pos=initial(); history.clear(); history.add(pos.copyDeep()); selected=-1; targets= emptyList(); message="YOUR MOVE  •  WHITE" }
+            "HINT" -> { val moves=legal(pos); val best=moves.maxByOrNull{scoreMove(pos,it)}; if(best!=null){selected=best.from;targets=moves.filter{it.from==best.from};message="GOLDEN PATH • TRY A HIGHLIGHTED SQUARE"} }
+        }; invalidate(); return true } }
+        if(!boardRect.contains(e.x,e.y)||!pos.white) return true
+        val f=((e.x-boardRect.left)/(boardRect.width/8)).toInt().coerceIn(0,7)
+        val r=((e.y-boardRect.top)/(boardRect.height/8)).toInt().coerceIn(0,7)
+        val sq=r*8+f; val p=pos.board[sq]
+        if(selected<0) { if(p!=' '&&p.isUpperCase()){selected=sq;targets=legal(pos).filter{it.from==sq}} }
+        else {
+            val m=targets.firstOrNull{it.to==sq}
+            if(m!=null) {
+                pos=apply(pos,m); history.add(pos.copyDeep()); selected=-1;targets= emptyList()
+                message=if(legal(pos).isEmpty()) "GAME OVER" else "CAISSA • BLACK TO MOVE"
+                invalidate(); postDelayed({ if(!pos.white && legal(pos).isNotEmpty()){val ai=chooseAi(pos);pos=apply(pos,ai);history.add(pos.copyDeep());message=if(legal(pos).isEmpty())"GAME OVER" else "YOUR MOVE  •  WHITE";invalidate()} },350)
+            } else if(p!=' '&&p.isUpperCase()){selected=sq;targets=legal(pos).filter{it.from==sq}} else {selected=-1;targets= emptyList()}
+        }
+        invalidate(); return true
+    }
+
+    private fun initial()=Position("rnbqkbnrpppppppp                                PPPPPPPPRNBQKBNR".toCharArray(),true,15,-1,0,1)
+    private fun inside(i:Int)=i in 0..63
+    private fun side(p:Char)=if(p==' ')0 else if(p.isUpperCase())1 else -1
+    private fun attacked(s:Position,t:Int,by:Int):Boolean {
+        for(f in 0..63){val p=s.board[f];if(side(p)!=by)continue
+            val fr=f/8;val fc=f%8;val tr=t/8;val tc=t%8;val dr=tr-fr;val dc=tc-fc
+            when(p.lowercaseChar()){
+                'p' -> if(dr== -by && kotlin.math.abs(dc)==1)return true
+                'n' -> if((kotlin.math.abs(dr)==2&&kotlin.math.abs(dc)==1)||(kotlin.math.abs(dr)==1&&kotlin.math.abs(dc)==2))return true
+                'k' -> if(kotlin.math.max(kotlin.math.abs(dr),kotlin.math.abs(dc))==1)return true
+                'b','r','q' -> {
+                    val diagonal=kotlin.math.abs(dr)==kotlin.math.abs(dc)&&dr!=0
+                    val straight=(dr==0||dc==0)&&(dr!=0||dc!=0)
+                    if((p.lowercaseChar()=='b'&&diagonal)||(p.lowercaseChar()=='r'&&straight)||(p.lowercaseChar()=='q'&&(diagonal||straight))){
+                        val sr=dr.compareTo(0);val sc=dc.compareTo(0);var rr=fr+sr;var cc=fc+sc;var clear=true
+                        while(rr!=tr||cc!=tc){if(s.board[rr*8+cc]!=' '){clear=false;break};rr+=sr;cc+=sc}
+                        if(clear)return true
+                    }
+                }
+            }
+        };return false
+    }
+    private fun inCheck(s:Position,white:Boolean=s.white):Boolean {val k=s.board.indexOf(if(white)'K' else 'k');return k>=0&&attacked(s,k,if(white)-1 else 1)}
+    private fun pseudo(s:Position):List<Move>{
+        val out=mutableListOf<Move>()
+        for(f in 0..63){val p=s.board[f];if(side(p)!=(if(s.white)1 else -1))continue
+            val r=f/8;val c=f%8;val white=s.white
+            fun add(t:Int){if(inside(t)&&side(s.board[t])!=side(p)&&s.board[t].lowercaseChar()!='k'){if(p.lowercaseChar()=='p'&&(t/8==0||t/8==7))out.add(Move(f,t,'Q'))else out.add(Move(f,t))}}
+            when(p.lowercaseChar()){
+                'p'->{val d=if(white)-1 else 1;val one=(r+d)*8+c;if(inside(one)&&s.board[one]==' '){add(one);val two=(r+2*d)*8+c;if((white&&r==6)||(!white&&r==1))if(s.board[two]==' ')add(two)}
+                    for(dc in listOf(-1,1)){val rr=r+d;val cc=c+dc;if(rr in 0..7&&cc in 0..7){val t=rr*8+cc;if(side(s.board[t])== -side(p)||t==s.ep)add(t)}}}
+                'n'->{for((dr,dc) in listOf(-2 to -1,-2 to 1,-1 to -2,-1 to 2,1 to -2,1 to 2,2 to -1,2 to 1)){val rr=r+dr;val cc=c+dc;if(rr in 0..7&&cc in 0..7)add(rr*8+cc)}}
+                else->{val dirs=when(p.lowercaseChar()){'b'->listOf(-1 to -1,-1 to 1,1 to -1,1 to 1);'r'->listOf(-1 to 0,1 to 0,0 to -1,0 to 1);'q','k'->listOf(-1 to -1,-1 to 1,1 to -1,1 to 1,-1 to 0,1 to 0,0 to -1,0 to 1);else-> emptyList()}
+                    for((dr,dc) in dirs){var rr=r+dr;var cc=c+dc;while(rr in 0..7&&cc in 0..7){val t=rr*8+cc;if(side(s.board[t])==side(p))break;add(t);if(s.board[t]!=' '||p.lowercaseChar()=='k')break;rr+=dr;cc+=dc}}
+                }
+            }
+        };return out
+    }
+    private fun apply(s:Position,m:Move):Position {
+        val b=s.board.copyOf();val p=b[m.from];b[m.from]=' ';b[m.to]=if(m.promotion!=' ')if(s.white)m.promotion else m.promotion.lowercaseChar() else p
+        if(p.lowercaseChar()=='p'&&m.to==s.ep)b[m.to+(if(s.white)8 else -8)]=' '
+        var rights=s.castle
+        if(p=='K')rights=rights and 12.inv();if(p=='k')rights=rights and 3.inv()
+        if(m.from==63||m.to==63)rights=rights and 1.inv();if(m.from==56||m.to==56)rights=rights and 2.inv()
+        if(m.from==7||m.to==7)rights=rights and 4.inv();if(m.from==0||m.to==0)rights=rights and 8.inv()
+        if(p.lowercaseChar()=='k'&&kotlin.math.abs(m.to-m.from)==2){if(m.to>m.from){b[m.to-1]=b[m.to+1];b[m.to+1]=' '}else{b[m.to+1]=b[m.to-2];b[m.to-2]=' '}}
+        val ep=if(p.lowercaseChar()=='p'&&kotlin.math.abs(m.to-m.from)==16)(m.to+m.from)/2 else -1
+        return Position(b,!s.white,rights,ep,if(p.lowercaseChar()=='p'||s.board[m.to]!=' ')0 else s.half+1,s.full+if(!s.white)1 else 0)
+    }
+    private fun legal(s:Position):List<Move> = pseudo(s).filter{m->!inCheck(apply(s,m),s.white)}
+    private fun scoreMove(s:Position,m:Move):Int {val target=s.board[m.to];val value=when(target.lowercaseChar()){'q'->90;'r'->50;'b','n'->30;'p'->10;else->0};return value+if(m.promotion!=' ')80 else 0}
+    private fun chooseAi(s:Position):Move {val moves=legal(s);val best=moves.maxOfOrNull{scoreMove(s,it)}?:0;return moves.filter{scoreMove(s,it)==best}.random()}
+}
+private object AppContextHolder { lateinit var context: android.content.Context }
