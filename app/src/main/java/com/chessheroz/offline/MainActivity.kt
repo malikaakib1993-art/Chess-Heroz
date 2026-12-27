@@ -92,6 +92,7 @@ private class ChessView : View(AppContextHolder.context) {
     private var difficulty = 1 // 0 Easy, 1 Normal, 2 Hard
     private var gameFinished = false
     private var lastMove: Move? = null
+    private var lastMoveAt = 0L
     private var lastCapture = false
     private var screen = "SPLASH"
     private var homeRects = emptyMap<String, RectF>()
@@ -378,7 +379,9 @@ private class ChessView : View(AppContextHolder.context) {
             screen != "BOARD" || promotionMove != null -> 33L
             unlockShown != null || now - openingSince < POPUP_TIME || now - slashSince < 400L || now - typedSince < typedMessage.length * 22L -> 16L
             hintMove != null && now - selectedAt < 6000L -> 33L
-            gameFinished || isThinking() || inCheckNow() || now - selectedAt < 250L || now - shakeStart < 350L -> 33L
+            gameFinished || isThinking() || inCheckNow() || now - selectedAt < 250L ||
+                (selected >= 0 && targets.isNotEmpty() && ChessBoardPresentation.selectionAnimating(now, selectedAt)) ||
+                now - shakeStart < 350L -> 33L
             // Wake up when the clock shows the next second, or the next tenth near the end.
             clock.running -> clock.left(pos.white, now).let { left -> (if (left < 10_000L) 100L else left % 1000L + 1L) / clock.speed + 1L }
             else -> 0L
@@ -458,6 +461,31 @@ private class ChessView : View(AppContextHolder.context) {
             if (lastMove?.from == i || lastMove?.to == i) { bg.color = withAlpha(GothicArt.GLOW, .38f); c.drawRect(x, y, x + cell, y + cell, bg) }
             if (selected == i) { bg.color = withAlpha(GothicArt.GLOW, .72f); c.drawRect(x, y, x + cell, y + cell, bg) }
         }
+        // A restrained directional trace makes the previous move immediately legible.
+        val previousMove = lastMove
+        val arrowAge = now - lastMoveAt
+        if (previousMove != null && selected < 0 && moving == null && arrowAge in 0L..8_000L) {
+            val alpha = ChessBoardPresentation.lastMoveArrowAlpha(arrowAge)
+            val sx = squareX(previousMove.from); val sy = squareY(previousMove.from)
+            val ex = squareX(previousMove.to); val ey = squareY(previousMove.to)
+            val angle = kotlin.math.atan2(ey - sy, ex - sx)
+            val head = cell * .19f
+            bg.style = Paint.Style.STROKE
+            bg.strokeCap = Paint.Cap.ROUND
+            bg.strokeWidth = cell * .035f
+            bg.color = withAlpha(GothicArt.GOLD, alpha)
+            c.drawLine(sx, sy, ex, ey, bg)
+            bg.style = Paint.Style.FILL
+            val backX = ex - kotlin.math.cos(angle).toFloat() * head
+            val backY = ey - kotlin.math.sin(angle).toFloat() * head
+            val wing = head * .62f
+            c.drawPath(Path().apply {
+                moveTo(ex, ey)
+                lineTo(backX + kotlin.math.sin(angle).toFloat() * wing, backY - kotlin.math.cos(angle).toFloat() * wing)
+                lineTo(backX - kotlin.math.sin(angle).toFloat() * wing, backY + kotlin.math.cos(angle).toFloat() * wing)
+                close()
+            }, bg)
+        }
         for (i in 0..7) {
             // The left column starts on a light square, the bottom row on a dark one.
             fun shade(light: Boolean) = withAlpha(if (light) boardPalettes[boardTheme].second else boardPalettes[boardTheme].first, .95f)
@@ -481,8 +509,11 @@ private class ChessView : View(AppContextHolder.context) {
         }
         if (selected >= 0) {
             bg.style = Paint.Style.STROKE; bg.strokeWidth = cell * .035f
+            val pulse = ChessBoardPresentation.markerScale(now, selectedAt)
+            bg.color = withAlpha(GothicArt.GLOW, .30f)
+            c.drawCircle(squareX(selected), squareY(selected), cell * .49f * pulse, bg)
             bg.color = withAlpha(GothicArt.GLOW, .9f)
-            c.drawCircle(squareX(selected), squareY(selected), cell * (.38f + .12f * easeOut((now - selectedAt) / 220f)), bg)
+            c.drawCircle(squareX(selected), squareY(selected), cell * (.38f + .10f * easeOut((now - selectedAt) / 220f)) * pulse, bg)
             bg.style = Paint.Style.FILL
         }
         hintMove?.let { hint ->
@@ -499,8 +530,12 @@ private class ChessView : View(AppContextHolder.context) {
         val pop = easeOut((now - selectedAt) / 200f)
         for (i in targets.map { it.to }.distinct()) {
             if (pos.board[i] == ' ') {
-                bg.color = withAlpha(GothicArt.INK, .45f); c.drawCircle(squareX(i), squareY(i), cell * .17f * pop, bg)
-                bg.color = GothicArt.GOLD; c.drawCircle(squareX(i), squareY(i), cell * .12f * pop, bg)
+                val markerPulse = ChessBoardPresentation.markerScale(now, selectedAt)
+                bg.color = withAlpha(GothicArt.INK, .48f); c.drawCircle(squareX(i), squareY(i), cell * .19f * pop * markerPulse, bg)
+                bg.style = Paint.Style.STROKE; bg.strokeWidth = cell * .025f
+                bg.color = withAlpha(GothicArt.GOLD, .72f); c.drawCircle(squareX(i), squareY(i), cell * .145f * pop * markerPulse, bg)
+                bg.style = Paint.Style.FILL
+                bg.color = withAlpha(GothicArt.GOLD, .82f); c.drawCircle(squareX(i), squareY(i), cell * .045f * pop, bg)
             } else {
                 bg.style = Paint.Style.STROKE; bg.strokeWidth = cell * .06f; bg.color = GothicArt.FLAME
                 c.drawCircle(squareX(i), squareY(i), cell * .46f * pop, bg); bg.style = Paint.Style.FILL
@@ -1675,7 +1710,7 @@ private class ChessView : View(AppContextHolder.context) {
         playedMoves.clear()
         selected = -1; targets = emptyList()
         gameFinished = false
-        lastMove = null; lastCapture = false
+        lastMove = null; lastMoveAt = 0L; lastCapture = false
         announcedOpening = ""
         openingLine = emptyList()
         failedEngine = ""
@@ -1751,6 +1786,7 @@ private class ChessView : View(AppContextHolder.context) {
             pos = ChessRules.apply(pos, move)
             history.add(pos.copyDeep())
             lastMove = move
+            lastMoveAt = SystemClock.uptimeMillis()
         }
         announcedOpening = openingName()
         message = statusMessage(pos)
@@ -1780,6 +1816,7 @@ private class ChessView : View(AppContextHolder.context) {
         startMoveAnimation(move, shown)
         pos = ChessRules.apply(pos, move)
         lastMove = move
+        lastMoveAt = SystemClock.uptimeMillis()
         history.add(pos.copyDeep())
         announceOpeningIfNew()
         selected = -1
