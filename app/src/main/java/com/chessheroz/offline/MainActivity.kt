@@ -759,6 +759,17 @@ private class ChessView : View(context = AppContextHolder.context) {
             c.drawCircle(w*.87f,h*.28f,w*.005f,bg)
             c.drawCircle(w*.19f,h*.22f,w*.004f,bg)
 
+            // Decorative opposing chess-piece ranks frame the selected hero.
+            val piecesLayer = c.saveLayerAlpha(0f,0f,w,h,205)
+            val pieceRadius = w*.034f
+            drawFantasyPiece(c,w*.16f,h*.275f,pieceRadius,'Q')
+            drawFantasyPiece(c,w*.23f,h*.335f,pieceRadius*.88f,'N')
+            drawFantasyPiece(c,w*.12f,h*.365f,pieceRadius*.78f,'R')
+            drawFantasyPiece(c,w*.84f,h*.275f,pieceRadius,'q')
+            drawFantasyPiece(c,w*.77f,h*.335f,pieceRadius*.88f,'n')
+            drawFantasyPiece(c,w*.88f,h*.365f,pieceRadius*.78f,'r')
+            c.restoreToCount(piecesLayer)
+
             c.save()
             c.scale(avatarIntroScale, avatarIntroScale, w / 2, h * 0.245f)
             drawSelectedCharacter(c, w / 2, h * 0.245f, w * 0.095f)
