@@ -504,7 +504,15 @@ private class ChessView : View(AppContextHolder.context) {
         }
         if (moving != null) {
             val t = easeOut(moveProgress)
-            if (capturedPiece != ' ') art.piece(c, squareX(capturedSquare), squareY(capturedSquare), cell * .42f, capturedPiece)
+            if (capturedPiece != ' ') {
+                // The captured man fades as the moving piece reaches its square, avoiding a
+                // full-strength overlap that makes captures look like two pieces merge.
+                val captureFade = 1f - easeOut(moveProgress)
+                if (captureFade > .01f) art.piece(
+                    c, squareX(capturedSquare), squareY(capturedSquare),
+                    cell * (.42f * (.92f + .08f * captureFade)), capturedPiece, captureFade
+                )
+            }
             rook?.let { art.piece(c, squareX(it.from) + (squareX(it.to) - squareX(it.from)) * t, squareY(it.to), cell * .42f, pos.board[it.to]) }
             for (ghost in 3 downTo 0) {
                 val g = (t - ghost * .10f).coerceAtLeast(0f)
