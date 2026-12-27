@@ -810,9 +810,32 @@ private class ChessView : View(AppContextHolder.context) {
             drawFantasyPiece(c,w*.88f,h*.365f,pieceRadius*.78f,'r')
             c.restoreToCount(piecesLayer)
 
+            val heroX = w / 2f
+            val heroY = h * .245f
+            val heroRadius = w * .095f
+            bg.shader = RadialGradient(heroX,heroY,heroRadius*1.65f,
+                intArrayOf(0x55ffc66d,0x22b85d38,0x000c0a10),
+                floatArrayOf(0f,.62f,1f),Shader.TileMode.CLAMP)
+            c.drawCircle(heroX,heroY,heroRadius*1.65f,bg)
+            bg.shader = null
+            bg.style = Paint.Style.STROKE
+            bg.strokeWidth = w*.0018f
+            bg.color = 0x77ffc66d
+            c.drawCircle(heroX,heroY,heroRadius*1.28f,bg)
+            bg.color = 0x33ffe8c4
+            c.drawCircle(heroX,heroY,heroRadius*1.40f,bg)
+            bg.style = Paint.Style.FILL
+            for (spark in 0 until 12) {
+                val angle = spark * (Math.PI / 6.0)
+                val distance = heroRadius * if (spark % 2 == 0) 1.38f else 1.48f
+                val sx = heroX + kotlin.math.cos(angle).toFloat()*distance
+                val sy = heroY + kotlin.math.sin(angle).toFloat()*distance
+                bg.color = if (spark % 3 == 0) 0xffffe8c4.toInt() else 0xffffc66d.toInt()
+                c.drawCircle(sx,sy,if(spark%3==0) w*.0032f else w*.0021f,bg)
+            }
             c.save()
-            c.scale(avatarIntroScale, avatarIntroScale, w / 2, h * 0.245f)
-            drawSelectedCharacter(c, w / 2, h * 0.245f, w * 0.095f)
+            c.scale(avatarIntroScale, avatarIntroScale, heroX, heroY)
+            drawSelectedCharacter(c, heroX, heroY, heroRadius)
             c.restore()
             text.typeface = Typeface.create("serif", Typeface.BOLD)
             text.color = cream
