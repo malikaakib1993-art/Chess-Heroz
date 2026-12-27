@@ -45,6 +45,8 @@ private class ChessView : View(context = AppContextHolder.context) {
     private var difficulty = 1 // 0 Easy, 1 Normal, 2 Hard
     private var gameFinished = false
     private var lastMove: Move? = null
+    private var screen = "HOME"
+    private var homeRects = emptyMap<String, RectF>()
     private var boardRect = RectF()
     private var buttonRects = emptyMap<String, RectF>()
     private val glyph = mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",
@@ -88,6 +90,10 @@ private class ChessView : View(context = AppContextHolder.context) {
         val w = width.toFloat(); val h = height.toFloat()
         bg.shader = LinearGradient(0f,0f,w,h, intArrayOf(0xff21131b.toInt(),0xff0c0a10.toInt(),0xff171019.toInt()),null,Shader.TileMode.CLAMP)
         c.drawRect(0f,0f,w,h,bg); bg.shader = null
+        if (screen != "BOARD") {
+            drawMenuScreen(c, w, h)
+            return
+        }
         text.color = 0xffffc66d.toInt(); text.typeface = Typeface.create("serif",Typeface.BOLD); text.textSize = w*.075f
         c.drawText("CHESS HEROZ",w/2,w*.105f,text)
         text.color = 0xffd7c5a6.toInt(); text.textSize = w*.027f; text.typeface = Typeface.create("sans-serif",Typeface.NORMAL)
@@ -143,6 +149,21 @@ private class ChessView : View(context = AppContextHolder.context) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if(e.action!=MotionEvent.ACTION_UP) return true
+        if (screen != "BOARD") {
+            homeRects.forEach { (name, rect) ->
+                if (rect.contains(e.x, e.y)) {
+                    when (name) {
+                        "PLAY NOW", "PRACTICE" -> { screen = "BOARD"; message = "YOUR MOVE  •  WHITE" }
+                        "COLLECTION" -> screen = "COLLECTION"
+                        "SETTINGS" -> screen = "SETTINGS"
+                        "BACK" -> screen = "HOME"
+                    }
+                    invalidate()
+                    return true
+                }
+            }
+            return true
+        }
         buttonRects.forEach { (name,r) -> if(r.contains(e.x,e.y)) { when(name) {
             "UNDO" -> {
                 if (history.size > 1) {
@@ -196,6 +217,81 @@ private class ChessView : View(context = AppContextHolder.context) {
             } else if(p!=' '&&p.isUpperCase()){selected=sq;targets=legal(pos).filter{it.from==sq}} else {selected=-1;targets= emptyList()}
         }
         invalidate(); return true
+    }
+
+    private fun drawMenuScreen(c: Canvas, w: Float, h: Float) {
+        val gold = 0xffffc66d.toInt()
+        val cream = 0xffffe8c4.toInt()
+        val muted = 0xffc4ad91.toInt()
+        val rects = mutableMapOf<String, RectF>()
+        text.typeface = Typeface.create("serif", Typeface.BOLD)
+        text.color = gold
+        text.textSize = w * 0.105f
+        c.drawText("CHESS HEROZ", w / 2, h * 0.13f, text)
+        text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        text.color = muted
+        text.textSize = w * 0.032f
+        c.drawText("THE KINGDOM AWAITS", w / 2, h * 0.17f, text)
+
+        if (screen == "HOME") {
+            text.typeface = Typeface.create("serif", Typeface.BOLD)
+            text.color = cream
+            text.textSize = w * 0.075f
+            c.drawText("CAISSA", w / 2, h * 0.29f, text)
+            text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            text.color = muted
+            text.textSize = w * 0.035f
+            c.drawText("Your offline chess companion", w / 2, h * 0.33f, text)
+            val labels = listOf("PLAY NOW", "PRACTICE", "COLLECTION", "SETTINGS")
+            val bw = w * 0.78f
+            val bh = h * 0.085f
+            val gap = h * 0.025f
+            val startY = h * 0.41f
+            labels.forEachIndexed { index, label ->
+                val top = startY + index * (bh + gap)
+                val r = RectF((w - bw) / 2, top, (w + bw) / 2, top + bh)
+                rects[label] = r
+                bg.color = if (index == 0) 0xff593044.toInt() else 0xff2b2028.toInt()
+                c.drawRoundRect(r, 14f, 14f, bg)
+                bg.color = gold
+                bg.style = Paint.Style.STROKE
+                bg.strokeWidth = if (index == 0) 3f else 1.5f
+                c.drawRoundRect(r, 14f, 14f, bg)
+                bg.style = Paint.Style.FILL
+                text.color = cream
+                text.typeface = Typeface.create("serif", Typeface.BOLD)
+                text.textSize = w * 0.045f
+                c.drawText(label, r.centerX(), r.centerY() + w * 0.015f, text)
+            }
+            text.color = muted
+            text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            text.textSize = w * 0.027f
+            c.drawText("OFFLINE PLAY  •  NO ACCOUNT REQUIRED", w / 2, h * 0.91f, text)
+        } else {
+            text.color = cream
+            text.typeface = Typeface.create("serif", Typeface.BOLD)
+            text.textSize = w * 0.075f
+            c.drawText(if (screen == "COLLECTION") "COLLECTION" else "SETTINGS", w / 2, h * 0.32f, text)
+            text.color = muted
+            text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            text.textSize = w * 0.035f
+            val detail = if (screen == "COLLECTION")
+                "Characters • Boards • Chess pieces" else "Offline practice • Caissa difficulty"
+            c.drawText(detail, w / 2, h * 0.39f, text)
+            val r = RectF(w * 0.18f, h * 0.72f, w * 0.82f, h * 0.82f)
+            rects["BACK"] = r
+            bg.color = 0xff39252a.toInt()
+            c.drawRoundRect(r, 12f, 12f, bg)
+            bg.color = gold
+            bg.style = Paint.Style.STROKE
+            bg.strokeWidth = 2f
+            c.drawRoundRect(r, 12f, 12f, bg)
+            bg.style = Paint.Style.FILL
+            text.color = cream
+            text.textSize = w * 0.045f
+            c.drawText("BACK TO HOME", r.centerX(), r.centerY() + w * 0.015f, text)
+        }
+        homeRects = rects
     }
 
     private fun positionKey(position: Position): String =
