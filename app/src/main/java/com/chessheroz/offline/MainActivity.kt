@@ -1252,17 +1252,58 @@ private class ChessView : View(AppContextHolder.context) {
         return best
     }
 
+    private data class SearchEntry(
+        val depth: Int,
+        val score: Int,
+        val bound: Int, // 0 exact, 1 lower bound, 2 upper bound
+        val bestMove: Move?
+    )
+
+    private val transpositionTable = LinkedHashMap<String, SearchEntry>(4096, 0.75f, true)
+    private val transpositionLimit = 120_000
+
+    private fun positionKey(s: Position): String =
+        String(s.board) + if (s.white) "w" else "b" +
+            ":" + s.castle + ":" + s.ep
+
     private fun search(s: Position, depth: Int, alphaStart: Int, beta: Int): Int {
         if (depth <= 0) return quiescence(s, alphaStart, beta, 5)
+        val key = positionKey(s)
+        val cached = transpositionTable[key]
+        var alpha = alphaStart
+        if (cached != null && cached.depth >= depth) {
+            when (cached.bound) {
+                0 -> return cached.score
+                1 -> if (cached.score >= beta) return cached.score
+                2 -> if (cached.score <= alpha) return cached.score
+            }
+        }
+        val originalAlpha = alpha
         val moves = legal(s)
         if (moves.isEmpty()) return if (inCheck(s)) -100000 - depth else 0
-        var alpha = alphaStart
+        val ordered = if (cached?.bestMove != null) {
+            moves.sortedWith(compareByDescending<Move> { it == cached.bestMove }.thenByDescending { scoreMove(s, it) })
+        } else moves.sortedByDescending { scoreMove(s, it) }
         var best = -1_000_000
-        for (move in moves.sortedByDescending { scoreMove(s, it) }) {
+        var bestMove: Move? = null
+        for (move in ordered) {
             val value = -search(apply(s, move), depth - 1, -beta, -alpha)
-            if (value > best) best = value
+            if (value > best) {
+                best = value
+                bestMove = move
+            }
             if (value > alpha) alpha = value
             if (alpha >= beta) break
+        }
+        val bound = when {
+            best <= originalAlpha -> 2
+            best >= beta -> 1
+            else -> 0
+        }
+        transpositionTable[key] = SearchEntry(depth, best, bound, bestMove)
+        if (transpositionTable.size > transpositionLimit) {
+            val iterator = transpositionTable.entries.iterator()
+            repeat(transpositionTable.size / 4) { if (iterator.hasNext()) { iterator.next(); iterator.remove() } }
         }
         return best
     }
@@ -1270,17 +1311,25 @@ private class ChessView : View(AppContextHolder.context) {
     private fun chooseAi(s: Position): Move {
         val moves = legal(s)
         if (moves.isEmpty()) return Move(0, 0)
-        val depth = difficulty + 2
+        transpositionTable.clear()
         var bestMove = moves.first()
-        var bestScore = -1_000_000
-        var alpha = -1_000_000
-        for (move in moves.sortedByDescending { scoreMove(s, it) }) {
-            val value = -search(apply(s, move), depth - 1, -1_000_000, -alpha)
-            if (value > bestScore) {
-                bestScore = value
-                bestMove = move
+        val maxDepth = difficulty + 2
+        // Iterative deepening keeps a valid best move from each completed depth.
+        for (depth in 1..maxDepth) {
+            var iterationBest = bestMove
+            var iterationScore = -1_000_000
+            var alpha = -1_000_000
+            val ordered = if (depth == 1) moves.sortedByDescending { scoreMove(s, it) }
+                else moves.sortedWith(compareByDescending<Move> { it == bestMove }.thenByDescending { scoreMove(s, it) })
+            for (move in ordered) {
+                val value = -search(apply(s, move), depth - 1, -1_000_000, -alpha)
+                if (value > iterationScore) {
+                    iterationScore = value
+                    iterationBest = move
+                }
+                if (value > alpha) alpha = value
             }
-            if (value > alpha) alpha = value
+            bestMove = iterationBest
         }
         return bestMove
     }
