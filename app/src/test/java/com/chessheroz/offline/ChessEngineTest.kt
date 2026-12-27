@@ -47,4 +47,18 @@ class ChessEngineTest {
         val cancelled = ChessEngine().apply { cancel() }
         assertTrue(cancelled.chooseMove(s, 2) in ChessRules.legal(s))
     }
+
+    @Test fun capturesAnUndefendedQueen() {
+        val s = fen("q3k3/8/8/8/8/8/8/R3K3 w - - 0 1")
+        val best = ChessEngine().chooseMove(s, 2, 5_000)
+        assertEquals("a1a8", ChessRules.uci(best!!))
+    }
+
+    @Test fun choosesPromotionWhenItWinsImmediately() {
+        val s = fen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1")
+        val best = ChessEngine().chooseMove(s, 1, 5_000)
+        assertTrue(best != null && best.from == 8 && best.to == 0)
+        assertTrue(best!!.promotion.lowercaseChar() in charArrayOf('q', 'r', 'b', 'n'))
+    }
+
 }
