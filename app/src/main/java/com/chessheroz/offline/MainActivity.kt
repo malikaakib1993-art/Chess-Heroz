@@ -57,6 +57,7 @@ private class ChessView : View(context = AppContextHolder.context) {
     )
     private var boardRect = RectF()
     private var buttonRects = emptyMap<String, RectF>()
+    private var resultRects = emptyMap<String, RectF>()
     private val glyph = mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",
         'k' to "♚",'q' to "♛",'r' to "♜",'b' to "♝",'n' to "♞",'p' to "♟")
 
@@ -168,6 +169,43 @@ private class ChessView : View(context = AppContextHolder.context) {
         buttonRects=rects
         text.color=0xff8f806f.toInt(); text.textSize=w*.027f; text.typeface=Typeface.create("sans-serif",Typeface.NORMAL)
         c.drawText("LOCAL PRACTICE  •  NO INTERNET REQUIRED",w/2,(by+bh+w*.07f).coerceAtMost(h-12),text)
+        resultRects = emptyMap()
+        if (gameFinished) {
+            bg.color = 0xcc09070c.toInt()
+            c.drawRect(0f, 0f, w, h, bg)
+            val panel = RectF(w*.09f, h*.34f, w*.91f, h*.68f)
+            bg.color = 0xff2b1b25.toInt()
+            c.drawRoundRect(panel, 22f, 22f, bg)
+            bg.color = 0xffffc66d.toInt()
+            bg.style = Paint.Style.STROKE
+            bg.strokeWidth = 3f
+            c.drawRoundRect(panel, 22f, 22f, bg)
+            bg.style = Paint.Style.FILL
+            val won = message.contains("YOU WIN")
+            text.color = if (won) 0xffffd27e.toInt() else 0xffffe8c4.toInt()
+            text.typeface = Typeface.create("serif", Typeface.BOLD)
+            text.textSize = w*.065f
+            c.drawText(if (won) "VICTORY" else if (message.contains("DRAW")) "DRAW" else "GAME OVER", w/2, panel.top+h*.075f, text)
+            text.color = 0xffffe8c4.toInt()
+            text.textSize = w*.032f
+            c.drawText(message, w/2, panel.top+h*.125f, text)
+            val buttons = mutableMapOf<String,RectF>()
+            listOf("REMATCH","HOME").forEachIndexed { index, label ->
+                val r = RectF(w*(if(index==0) .17f else .54f), panel.bottom-h*.095f, w*(if(index==0) .46f else .83f), panel.bottom-h*.035f)
+                buttons[label] = r
+                bg.color = if(index==0) 0xff68402e.toInt() else 0xff3b2a32.toInt()
+                c.drawRoundRect(r, 12f, 12f, bg)
+                bg.color = 0xffffc66d.toInt()
+                bg.style = Paint.Style.STROKE
+                bg.strokeWidth = 2f
+                c.drawRoundRect(r, 12f, 12f, bg)
+                bg.style = Paint.Style.FILL
+                text.color = 0xffffe8c4.toInt()
+                text.textSize = w*.034f
+                c.drawText(label, r.centerX(), r.centerY()+w*.012f, text)
+            }
+            resultRects = buttons
+        }
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -222,7 +260,25 @@ private class ChessView : View(context = AppContextHolder.context) {
             "LEVEL" -> { difficulty = (difficulty + 1) % 3; message = "CAISSA • " + listOf("EASY","NORMAL","HARD")[difficulty] }
             "HOME" -> { screen = "HOME"; selected = -1; targets = emptyList() }
         }; invalidate(); return true } }
-        if(gameFinished || !boardRect.contains(e.x,e.y) || !pos.white) return true
+        if (gameFinished) {
+            resultRects.forEach { (name, rect) ->
+                if (rect.contains(e.x, e.y)) {
+                    when (name) {
+                        "REMATCH" -> {
+                            pos = initial(); history.clear(); history.add(pos.copyDeep())
+                            playedMoves.clear(); selected = -1; targets = emptyList()
+                            gameFinished = false; lastMove = null; lastCapture = false
+                            announcedOpening = ""; message = "YOUR MOVE  •  WHITE"
+                        }
+                        "HOME" -> { screen = "HOME"; selected = -1; targets = emptyList() }
+                    }
+                    invalidate()
+                    return true
+                }
+            }
+            return true
+        }
+        if(!boardRect.contains(e.x,e.y) || !pos.white) return true
         val f=((e.x-boardRect.left)/(boardRect.width/8)).toInt().coerceIn(0,7)
         val r=((e.y-boardRect.top)/(boardRect.height/8)).toInt().coerceIn(0,7)
         val sq=r*8+f; val p=pos.board[sq]
