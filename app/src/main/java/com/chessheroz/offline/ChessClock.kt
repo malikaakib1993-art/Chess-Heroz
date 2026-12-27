@@ -7,7 +7,7 @@ internal class ChessClock {
         fun text(ms: Long): String {
             val left = ms.coerceAtLeast(0L)
             // Whole seconds are rounded up, so the clock shows 0:00 only when the time is really over.
-            return if (left < 10_000L) "0:0${left / 1000}.${left / 100 % 10}" else ((left + 999) / 1000).let { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" }
+            return if (left < 10_000L) "0:0${left / 1000}.${left / 100 % 10}" else (left / 1000 + if (left % 1000 == 0L) 0 else 1).let { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" }
         }
     }
 
@@ -24,7 +24,11 @@ internal class ChessClock {
 
     fun left(forWhite: Boolean, now: Long): Long {
         val stored = if (forWhite) white else black
-        return (if (side == forWhite) stored - (now - since) * speed else stored).coerceAtLeast(0L)
+        if (side != forWhite) return stored
+        val elapsed = (now - since).coerceAtLeast(0L)
+        val multiplier = speed.toLong()
+        // Compare before multiplying so a very large elapsed interval cannot overflow.
+        return if (elapsed > stored / multiplier) 0L else stored - elapsed * multiplier
     }
 
     /** Starts the clock of one side; time already used by either side is kept. */
