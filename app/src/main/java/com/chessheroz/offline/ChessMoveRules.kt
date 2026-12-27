@@ -6,7 +6,7 @@ package com.chessheroz.offline
  */
 internal object ChessMoveRules {
     fun promotionChoices(toSquare: Int): CharArray =
-        if (toSquare == 0 || toSquare == 7 || toSquare == 56 || toSquare == 63) {
+        if (toSquare in 0..63 && (toSquare / 8 == 0 || toSquare / 8 == 7)) {
             charArrayOf('Q', 'R', 'B', 'N')
         } else charArrayOf()
 
