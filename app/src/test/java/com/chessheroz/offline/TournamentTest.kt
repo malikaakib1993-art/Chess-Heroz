@@ -80,7 +80,9 @@ class TournamentTest {
             "LEAGUE|A,B,C|1,A,B,;1,A,B,;1,B,C,",
             "LEAGUE|A,B,C|1,A,B,;1,A,C,",
             "CUP|A,B,C,D|1,A,B,;1,A,C,",
-            "CUP|A,B,C,D|1,A,B,;1,C,D,;2,A,C,"
+            "CUP|A,B,C,D|1,A,B,;1,C,D,;2,A,C,",
+            "CUP|A,B,C,D|1,A,B,1-0;1,C,D,0-1;2,A,D,",
+            "CUP|A,B,C,D|1,A,B,1-0;1,C,D,0-1;2,A,C,"
         )
         invalid.forEach { assertNull("Should reject: $it", Tournament.load(it)) }
     }
