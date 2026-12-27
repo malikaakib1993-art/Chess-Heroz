@@ -24,7 +24,10 @@ internal class UciEngine(private val file: File, private val hashMb: Int = 32) {
 
     /** Next line that starts with [word], or null when the engine died or took too long. */
     private fun await(word: String, timeoutMs: Long, onLine: (String) -> Unit = {}): String? {
-        val end = System.nanoTime() + timeoutMs * 1_000_000L
+        // UCI callers may pass an effectively unlimited clock; cap the safety timeout
+        // before converting milliseconds to nanoseconds to avoid deadline overflow.
+        val boundedTimeoutMs = timeoutMs.coerceIn(1L, 15L * 60L * 1_000L)
+        val end = System.nanoTime() + boundedTimeoutMs * 1_000_000L
         while (true) {
             val line = lines.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS) ?: return null
             if (line === END) return null
