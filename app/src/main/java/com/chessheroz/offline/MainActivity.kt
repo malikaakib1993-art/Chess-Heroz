@@ -73,7 +73,7 @@ private class Banner(val title: String, val note: String, val color: Int, val wh
 private class Floating(val value: String, val square: Int, val color: Int, val since: Long)
 
 private class ChessView : View(AppContextHolder.context) {
-    companion object { private const val TITLE = "OBSIDIAN GAMBIT"; private const val SPLASH_TIME = 3000L; private const val BANNER_TIME = 1150L; private const val POPUP_TIME = 2000L; private const val UNLOCK_TIME = 3000L; private const val PAGE_SIZE = 10; private const val INTRO_WAIT = 3300L; /** Kept back from engines, so that a busy phone does not cost them the game on time. */
+    companion object { private const val TITLE = "OBSIDIAN GAMBIT"; private const val SPLASH_TIME = 3000L; private const val BANNER_TIME = 1150L; private const val POPUP_TIME = 2700L; private const val UNLOCK_TIME = 3000L; private const val PAGE_SIZE = 10; private const val INTRO_WAIT = 3300L; /** Kept back from engines, so that a busy phone does not cost them the game on time. */
         private const val ENGINE_MARGIN = 300L; private const val ENGINE_GRACE = 400L; private const val MATCH_PRIZE = 20; private const val TITLE_PRIZE = 25 }
     private val art = GothicArt(context.resources)
     private val sounds = Sounds(context)
@@ -362,6 +362,11 @@ private class ChessView : View(AppContextHolder.context) {
                 openingPopup = name
                 openingSince = SystemClock.uptimeMillis() + 350L
             }
+            // Every recognised opening gets its own cinematic pulse, not only first-time unlocks.
+            sounds.play("banner", .9f)
+            fx.burst(width * .5f, boardRect.centerY(), width * .16f,
+                intArrayOf(GothicArt.GLOW, GothicArt.GOLD, GothicArt.IVORY), 34,
+                Effects.Kind.STAR, 4.2f, 2.8f)
             if (voiceAnnouncements && speechReady) {
                 val callout = name.lowercase().replaceFirstChar { it.uppercase() } + "!"
                 speech.speak(callout, TextToSpeech.QUEUE_FLUSH, null, "opening-$name")
@@ -711,12 +716,35 @@ private class ChessView : View(AppContextHolder.context) {
     private fun drawOpeningPopup(c: Canvas, w: Float, now: Long) {
         val age = now - openingSince
         if (age !in 0L until POPUP_TIME) return
-        val show = minOf(easeOut(age / 260f), easeOut((POPUP_TIME - age) / 260f))
-        val r = RectF(w * .10f, boardRect.top - w * .088f, w * .74f, boardRect.top - w * .012f)
+        val show = minOf(easeOut(age / 320f), easeOut((POPUP_TIME - age) / 420f))
+        val pulse = 1f + kotlin.math.sin(age / 105.0).toFloat() * .018f * show
+        val cx = w * .5f
+        val cy = if (boardRect.height() > 0f) boardRect.centerY() else height * .5f
+        val panel = RectF(w * .055f, cy - w * .17f, w * .945f, cy + w * .17f)
+        bg.style = Paint.Style.FILL
+        bg.color = withAlpha(GothicArt.INK, .48f * show)
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bg)
+        // Rotating golden rays make the recognition feel like a short opening-title sequence.
+        for (ray in 0 until 16) {
+            val angle = Math.toRadians(ray * 22.5 + age * .035)
+            val inner = w * .12f
+            val outer = w * (.48f + .035f * kotlin.math.sin(age / 130.0 + ray).toFloat())
+            val path = Path().apply {
+                moveTo(cx + kotlin.math.cos(angle).toFloat() * inner, cy + kotlin.math.sin(angle).toFloat() * inner)
+                lineTo(cx + kotlin.math.cos(angle - .035).toFloat() * outer, cy + kotlin.math.sin(angle - .035).toFloat() * outer)
+                lineTo(cx + kotlin.math.cos(angle + .035).toFloat() * outer, cy + kotlin.math.sin(angle + .035).toFloat() * outer)
+                close()
+            }
+            bg.color = withAlpha(GothicArt.GOLD, .10f * show)
+            c.drawPath(path, bg)
+        }
         c.save()
-        c.scale(1f, show.coerceAtLeast(.02f), r.centerX(), r.centerY())
-        art.panel(c, r, w, active = true)
-        art.label(c, openingPopup, r.centerX(), r.centerY() + w * .013f, w * .036f, GothicArt.IVORY, r.width() * .86f, heading = true)
+        c.scale(pulse * show.coerceAtLeast(.02f), pulse * show.coerceAtLeast(.02f), cx, cy)
+        art.panel(c, panel, w, active = true, solid = true)
+        art.label(c, "OPENING RECOGNIZED", cx, cy - w * .082f, w * .030f, GothicArt.GOLD, heading = true)
+        art.label(c, openingPopup, cx, cy + w * .005f, w * .057f, GothicArt.GLOW, w * .82f, heading = true, metal = true)
+        val notation = Openings.find(playedMoves)?.let { Openings.notation(it) }.orEmpty()
+        if (notation.isNotEmpty()) art.label(c, notation, cx, cy + w * .090f, w * .023f, GothicArt.IVORY, w * .80f)
         c.restore()
     }
 
