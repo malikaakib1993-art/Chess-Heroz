@@ -1007,37 +1007,105 @@ private class ChessView : View(context = AppContextHolder.context) {
         return Position(b,!s.white,rights,ep,if(p.lowercaseChar()=='p'||s.board[m.to]!=' ')0 else s.half+1,s.full+if(!s.white)1 else 0)
     }
     private fun legal(s:Position):List<Move> = pseudo(s).filter{m->!inCheck(apply(s,m),s.white)}
-    private fun scoreMove(s:Position,m:Move):Int {val target=s.board[m.to];val value=when(target.lowercaseChar()){'q'->90;'r'->50;'b','n'->30;'p'->10;else->0};return value+if(m.promotion!=' ')80 else 0}
+    private fun pieceValue(piece: Char): Int = when (piece.lowercaseChar()) {
+        'p' -> 100
+        'n' -> 320
+        'b' -> 335
+        'r' -> 500
+        'q' -> 900
+        'k' -> 20000
+        else -> 0
+    }
+
+    private fun scoreMove(s: Position, m: Move): Int {
+        val moving = s.board[m.from]
+        val target = if (moving.lowercaseChar() == 'p' && m.to == s.ep && s.board[m.to] == ' ') 'p' else s.board[m.to]
+        val captureScore = if (target == ' ') 0 else 10000 + pieceValue(target) * 10 - pieceValue(moving)
+        val promotionScore = if (m.promotion != ' ') 8000 + pieceValue(m.promotion) else 0
+        val givesCheck = inCheck(apply(s, m))
+        return captureScore + promotionScore + if (givesCheck) 500 else 0
+    }
+
     private fun evaluate(s: Position): Int {
-        val values = mapOf('p' to 100, 'n' to 320, 'b' to 335, 'r' to 500, 'q' to 900, 'k' to 20000)
         var score = 0
         for (i in 0..63) {
             val p = s.board[i]
             if (p == ' ') continue
             val sign = if (p.isUpperCase()) 1 else -1
-            val center = 7 - (kotlin.math.abs(3 - i / 8) + kotlin.math.abs(3 - i % 8))
-            score += sign * ((values[p.lowercaseChar()] ?: 0) + if (p.lowercaseChar() in listOf('n','b')) center * 4 else 0)
+            val row = i / 8
+            val col = i % 8
+            val center = 7 - (kotlin.math.abs(3 - row) + kotlin.math.abs(3 - col))
+            val advance = if (p.lowercaseChar() == 'p') {
+                if (p.isUpperCase()) 6 - row else row - 1
+            } else 0
+            val positional = when (p.lowercaseChar()) {
+                'n' -> center * 7
+                'b' -> center * 4
+                'p' -> advance * 7 + center * 2
+                'q' -> center * 2
+                else -> 0
+            }
+            score += sign * (pieceValue(p) + positional)
         }
         return if (s.white) score else -score
     }
-    private fun search(s: Position, depth: Int, alphaStart: Int, beta: Int): Int {
-        if (depth == 0) return evaluate(s)
-        val moves = legal(s)
-        if (moves.isEmpty()) return if (inCheck(s)) -100000 - depth else 0
+
+    private fun quiescence(s: Position, alphaStart: Int, beta: Int, remaining: Int): Int {
+        val checked = inCheck(s)
+        if (remaining <= 0) return evaluate(s)
         var alpha = alphaStart
-        var best = -1_000_000
-        for (m in moves.sortedByDescending { scoreMove(s, it) }) {
-            val value = -search(apply(s, m), depth - 1, -beta, -alpha)
+        if (!checked) {
+            val standPat = evaluate(s)
+            if (standPat >= beta) return beta
+            if (standPat > alpha) alpha = standPat
+        }
+        val moves = legal(s)
+        if (moves.isEmpty()) return if (checked) -100000 else if (inCheck(s)) 0 else evaluate(s)
+        val tactical = if (checked) moves else moves.filter {
+            s.board[it.to] != ' ' || (s.board[it.from].lowercaseChar() == 'p' && it.to == s.ep) || it.promotion != ' '
+        }
+        if (tactical.isEmpty()) return alpha
+        var best = if (checked) -1_000_000 else alpha
+        for (move in tactical.sortedByDescending { scoreMove(s, it) }) {
+            val value = -quiescence(apply(s, move), -beta, -alpha, remaining - 1)
             if (value > best) best = value
             if (value > alpha) alpha = value
             if (alpha >= beta) break
         }
         return best
     }
-    private fun chooseAi(s:Position):Move {
+
+    private fun search(s: Position, depth: Int, alphaStart: Int, beta: Int): Int {
+        if (depth <= 0) return quiescence(s, alphaStart, beta, 5)
         val moves = legal(s)
-        val depth = difficulty + 1
-        return moves.maxByOrNull { m -> -search(apply(s, m), depth - 1, -1_000_000, 1_000_000) } ?: moves.first()
+        if (moves.isEmpty()) return if (inCheck(s)) -100000 - depth else 0
+        var alpha = alphaStart
+        var best = -1_000_000
+        for (move in moves.sortedByDescending { scoreMove(s, it) }) {
+            val value = -search(apply(s, move), depth - 1, -beta, -alpha)
+            if (value > best) best = value
+            if (value > alpha) alpha = value
+            if (alpha >= beta) break
+        }
+        return best
+    }
+
+    private fun chooseAi(s: Position): Move {
+        val moves = legal(s)
+        if (moves.isEmpty()) return Move(0, 0)
+        val depth = difficulty + 2
+        var bestMove = moves.first()
+        var bestScore = -1_000_000
+        var alpha = -1_000_000
+        for (move in moves.sortedByDescending { scoreMove(s, it) }) {
+            val value = -search(apply(s, move), depth - 1, -1_000_000, -alpha)
+            if (value > bestScore) {
+                bestScore = value
+                bestMove = move
+            }
+            if (value > alpha) alpha = value
+        }
+        return bestMove
     }
 }
 private object AppContextHolder { lateinit var context: android.content.Context }
