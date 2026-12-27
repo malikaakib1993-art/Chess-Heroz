@@ -92,8 +92,9 @@ internal class UciEngine(private val file: File, private val hashMb: Int = 32) {
         if (!line.startsWith("info ") || " score " !in line || "bound" in line) return
         val words = line.split(" ")
         fun after(word: String) = words.getOrNull(words.indexOf(word) + 1).orEmpty()
-        val value = words.getOrNull(words.indexOf("score") + 2)?.toIntOrNull() ?: return
-        val score = if (after("score") == "mate") "MATE ${kotlin.math.abs(value)}" else (if (value >= 0) "+" else "-") + "%d.%02d".format(java.util.Locale.US, kotlin.math.abs(value) / 100, kotlin.math.abs(value) % 100)
+        val value = words.getOrNull(words.indexOf("score") + 2)?.toLongOrNull() ?: return
+        val magnitude = kotlin.math.abs(value)
+        val score = if (after("score") == "mate") "MATE $magnitude" else (if (value >= 0L) "+" else "-") + "%d.%02d".format(java.util.Locale.US, magnitude / 100L, magnitude % 100L)
         info = "DEPTH ${after("depth")}  •  $score"
     }
 
