@@ -463,7 +463,7 @@ private class ChessView : View(AppContextHolder.context) {
         val king = if (inCheckNow()) pos.board.indexOf(if (pos.white) 'K' else 'k') else -1
         if (king >= 0) {
             val pulse = .5f + .5f * kotlin.math.sin(now / 170.0).toFloat()
-            bg.shader = RadialGradient(squareX(king), squareY(king), cell * .72f,
+            bg.alpha = 255; bg.shader = RadialGradient(squareX(king), squareY(king), cell * .72f,
                 intArrayOf(withAlpha(GothicArt.FLAME, .55f + .4f * pulse), withAlpha(GothicArt.FLAME, 0f)), null, Shader.TileMode.CLAMP)
             c.drawCircle(squareX(king), squareY(king), cell * .72f, bg)
             bg.shader = null
@@ -717,7 +717,7 @@ private class ChessView : View(AppContextHolder.context) {
             c.save()
             c.translate(0f, (1f - t) * w * .5f)
             art.panel(c, r, w, active = isPressed(r), solid = true)
-            bg.shader = RadialGradient(r.centerX(), r.centerY() - w * .02f, w * .11f, intArrayOf(withAlpha(GothicArt.GLOW, .45f), withAlpha(GothicArt.GLOW, 0f)), null, Shader.TileMode.CLAMP)
+            bg.alpha = 255; bg.shader = RadialGradient(r.centerX(), r.centerY() - w * .02f, w * .11f, intArrayOf(withAlpha(GothicArt.GLOW, .45f), withAlpha(GothicArt.GLOW, 0f)), null, Shader.TileMode.CLAMP)
             c.drawCircle(r.centerX(), r.centerY() - w * .02f, w * .11f, bg)
             bg.shader = null
             val bob = kotlin.math.sin(now / 260.0 + index * .9).toFloat() * w * .008f
@@ -770,7 +770,7 @@ private class ChessView : View(AppContextHolder.context) {
         val color = when (impactKind) { "CAPTURE" -> GothicArt.FLAME; "PROMOTION" -> GothicArt.GLOW; else -> GothicArt.GOLD }
         if (impactKind == "PROMOTION") {
             val half = cell * .42f * fade
-            bg.shader = LinearGradient(x, y - cell * 3f, x, y + cell * .4f, intArrayOf(withAlpha(color, 0f), withAlpha(color, .75f * fade)), null, Shader.TileMode.CLAMP)
+            bg.alpha = 255; bg.shader = LinearGradient(x, y - cell * 3f, x, y + cell * .4f, intArrayOf(withAlpha(color, 0f), withAlpha(color, .75f * fade)), null, Shader.TileMode.CLAMP)
             c.drawRect(x - half, y - cell * 3f, x + half, y + cell * .4f, bg)
             bg.shader = null
         }
@@ -865,9 +865,9 @@ private class ChessView : View(AppContextHolder.context) {
         art.figure(c, topId, w * 1.24f - figureWidth + slide, top, figureWidth, now)
         c.restore()
         bg.style = Paint.Style.FILL
-        bg.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(withAlpha(GothicArt.GLOW, 0f), GothicArt.GLOW, withAlpha(GothicArt.GLOW, 0f)), null, Shader.TileMode.CLAMP)
+        bg.alpha = 255; bg.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(withAlpha(GothicArt.GLOW, 0f), GothicArt.GLOW, withAlpha(GothicArt.GLOW, 0f)), null, Shader.TileMode.CLAMP)
         c.drawPath(Path().apply { moveTo(w * .597f, 0f); lineTo(w * .603f, 0f); lineTo(w * .403f, h); lineTo(w * .397f, h); close() }, bg)
-        bg.shader = LinearGradient(0f, h * .56f, 0f, h * .745f, intArrayOf(withAlpha(GothicArt.INK, 0f), GothicArt.INK), null, Shader.TileMode.CLAMP)
+        bg.alpha = 255; bg.shader = LinearGradient(0f, h * .56f, 0f, h * .745f, intArrayOf(withAlpha(GothicArt.INK, 0f), GothicArt.INK), null, Shader.TileMode.CLAMP)
         c.drawRect(0f, h * .56f, w, h, bg)
         bg.shader = null
         val pop = 1f + (1f - enter) * 1.5f
@@ -1134,11 +1134,11 @@ private class ChessView : View(AppContextHolder.context) {
                 art.label(c, "THE CROWN IS WATCHING", w / 2f, h * .115f, w * .030f, GothicArt.IVORY, bold = true)
                 val stage = h * .545f
                 bg.style = Paint.Style.FILL
-                bg.shader = LinearGradient(0f, stage - h * .15f, 0f, stage + h * .17f, intArrayOf(withAlpha(GothicArt.INK, 0f), withAlpha(GothicArt.INK, .96f), withAlpha(GothicArt.INK, .96f), withAlpha(GothicArt.INK, 0f)), floatArrayOf(0f, .48f, .62f, 1f), Shader.TileMode.CLAMP)
+                bg.alpha = 255; bg.shader = LinearGradient(0f, stage - h * .15f, 0f, stage + h * .17f, intArrayOf(withAlpha(GothicArt.INK, 0f), withAlpha(GothicArt.INK, .96f), withAlpha(GothicArt.INK, .96f), withAlpha(GothicArt.INK, 0f)), floatArrayOf(0f, .48f, .62f, 1f), Shader.TileMode.CLAMP)
                 c.drawRect(0f, stage - h * .15f, w, stage + h * .17f, bg)
                 bg.color = GothicArt.INK
                 val glow = .5f + .5f * kotlin.math.sin(now / 500.0).toFloat()
-                bg.shader = RadialGradient(w / 2f, stage - w * .06f, w * .34f, intArrayOf(withAlpha(0xffff4a20.toInt(), .26f + .14f * glow), withAlpha(0xffff4a20.toInt(), 0f)), null, Shader.TileMode.CLAMP)
+                bg.alpha = 255; bg.shader = RadialGradient(w / 2f, stage - w * .06f, w * .34f, intArrayOf(withAlpha(0xffff4a20.toInt(), .26f + .14f * glow), withAlpha(0xffff4a20.toInt(), 0f)), null, Shader.TileMode.CLAMP)
                 c.drawCircle(w / 2f, stage - w * .06f, w * .34f, bg)
                 bg.shader = null
                 art.kingPiece(c, w / 2f, stage + h * .012f, w * .20f)

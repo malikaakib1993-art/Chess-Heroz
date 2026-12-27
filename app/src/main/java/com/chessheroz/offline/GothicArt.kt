@@ -21,6 +21,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         const val PLAYER = "YOU"
     }
 
+    /** Android multiplies a gradient by the alpha of the last colour, so alpha is reset before each gradient. */
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val t = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -91,7 +92,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
                 fun light(x: Float, y: Float, radius: Float, color: Int, strength: Float) {
                     val cx = left + iw * x; val cy = top + ih * y; val r = iw * radius
                     p.style = Paint.Style.FILL
-                    p.shader = RadialGradient(cx, cy, r, withAlpha(color, strength * alpha), withAlpha(color, 0f), Shader.TileMode.CLAMP)
+                    p.alpha = 255; p.shader = RadialGradient(cx, cy, r, withAlpha(color, strength * alpha), withAlpha(color, 0f), Shader.TileMode.CLAMP)
                     c.drawCircle(cx, cy, r, p)
                     p.shader = null
                 }
@@ -128,7 +129,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
     private fun smoke(c: Canvas, w: Float, h: Float, s: Float, band: Int) {
         val base = h * (.80f + band * .075f)
         fun wave(x: Float) = sin(x * 4f + s * (.3f + band * .1f) + band * 2f) * h * .026f + sin(x * 9f - s * .4f) * h * .008f
-        p.shader = LinearGradient(0f, base - h * .03f, 0f, base + h * .10f, intArrayOf(0x00c0151f, withAlpha(CRIMSON, .24f + .05f * sin(s + band)), 0x00c0151f), floatArrayOf(0f, .3f, 1f), Shader.TileMode.CLAMP)
+        p.alpha = 255; p.shader = LinearGradient(0f, base - h * .03f, 0f, base + h * .10f, intArrayOf(0x00c0151f, withAlpha(CRIMSON, .24f + .05f * sin(s + band)), 0x00c0151f), floatArrayOf(0f, .3f, 1f), Shader.TileMode.CLAMP)
         c.drawPath(Path().apply {
             moveTo(0f, base + wave(0f))
             for (i in 1..20) lineTo(w * i / 20f, base + wave(i / 20f))
@@ -157,9 +158,9 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         val alpha = if (solid) 1f else .90f
         val fill = if (active) intArrayOf(0xffd01a26.toInt(), 0xff7c0812.toInt(), 0xff4a040a.toInt())
             else intArrayOf(withAlpha(0xff2b1a1b.toInt(), alpha), withAlpha(0xff150b0d.toInt(), alpha), withAlpha(0xff0b0506.toInt(), alpha))
-        p.shader = LinearGradient(r.left, r.top, r.left, r.bottom, fill, floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+        p.alpha = 255; p.shader = LinearGradient(r.left, r.top, r.left, r.bottom, fill, floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
         c.drawPath(shape, p)
-        p.shader = goldEdge(r)
+        p.alpha = 255; p.shader = goldEdge(r)
         p.style = Paint.Style.STROKE
         p.strokeWidth = w * (if (active) .0075f else .0045f)
         c.drawPath(shape, p)
@@ -175,9 +176,9 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
     fun gem(c: Canvas, x: Float, y: Float, s: Float) {
         fun diamond(k: Float) = Path().apply { moveTo(x, y - s * 1.25f * k); lineTo(x + s * k, y); lineTo(x, y + s * 1.25f * k); lineTo(x - s * k, y); close() }
         p.style = Paint.Style.FILL
-        p.shader = LinearGradient(x - s, y - s, x + s, y + s, intArrayOf(0xffffe6a0.toInt(), 0xff8a4d18.toInt()), null, Shader.TileMode.CLAMP)
+        p.alpha = 255; p.shader = LinearGradient(x - s, y - s, x + s, y + s, intArrayOf(0xffffe6a0.toInt(), 0xff8a4d18.toInt()), null, Shader.TileMode.CLAMP)
         c.drawPath(diamond(1f), p)
-        p.shader = LinearGradient(x, y - s, x, y + s, intArrayOf(0xffff6a5e.toInt(), 0xffc20f1c.toInt(), 0xff5c040c.toInt()), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP)
+        p.alpha = 255; p.shader = LinearGradient(x, y - s, x, y + s, intArrayOf(0xffff6a5e.toInt(), 0xffc20f1c.toInt(), 0xff5c040c.toInt()), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP)
         c.drawPath(diamond(.72f), p)
         p.shader = null
         p.color = 0xaaffd0c4.toInt()
@@ -187,7 +188,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
     /** Crown icon, the game's reward currency. */
     fun crown(c: Canvas, x: Float, y: Float, s: Float) {
         p.style = Paint.Style.FILL
-        p.shader = LinearGradient(x, y - s, x, y + s, intArrayOf(0xfffff0b8.toInt(), 0xffe9ae4a.toInt(), 0xff9a5a1c.toInt()), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+        p.alpha = 255; p.shader = LinearGradient(x, y - s, x, y + s, intArrayOf(0xfffff0b8.toInt(), 0xffe9ae4a.toInt(), 0xff9a5a1c.toInt()), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
         c.drawPath(Path().apply {
             moveTo(x - s * .82f, y + s * .45f); lineTo(x - s, y - s * .5f); lineTo(x - s * .45f, y - s * .02f); lineTo(x, y - s * .85f)
             lineTo(x + s * .45f, y - s * .02f); lineTo(x + s, y - s * .5f); lineTo(x + s * .82f, y + s * .45f); close()
@@ -211,8 +212,8 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         }, p)
         c.restore()
         p.style = Paint.Style.FILL
-        p.shader = goldEdge(body); c.drawRoundRect(body, s * .18f, s * .18f, p)
-        p.shader = LinearGradient(0f, body.top, 0f, body.bottom, 0xff3b2a28.toInt(), 0xff120a0a.toInt(), Shader.TileMode.CLAMP)
+        p.alpha = 255; p.shader = goldEdge(body); c.drawRoundRect(body, s * .18f, s * .18f, p)
+        p.alpha = 255; p.shader = LinearGradient(0f, body.top, 0f, body.bottom, 0xff3b2a28.toInt(), 0xff120a0a.toInt(), Shader.TileMode.CLAMP)
         c.drawRoundRect(RectF(body.left + s * .10f, body.top + s * .10f, body.right - s * .10f, body.bottom - s * .10f), s * .12f, s * .12f, p)
         p.shader = null
         gem(c, x, y + s * .45f, s * .22f)
@@ -223,9 +224,9 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         c.save()
         if (pressed) c.scale(.95f, .95f, r.centerX(), r.centerY())
         val cy = r.centerY(); val glow = .5f + .5f * sin(now / 420f)
-        p.shader = RadialGradient(r.centerX(), cy, r.width() * .62f, intArrayOf(withAlpha(0xffff2a20.toInt(), .30f + .18f * glow), 0x00ff2a20), null, Shader.TileMode.CLAMP)
+        p.alpha = 255; p.shader = RadialGradient(r.centerX(), cy, r.width() * .62f, intArrayOf(withAlpha(0xffff2a20.toInt(), .30f + .18f * glow), 0x00ff2a20), null, Shader.TileMode.CLAMP)
         c.drawCircle(r.centerX(), cy, r.width() * .62f, p)
-        p.shader = goldEdge(r)
+        p.alpha = 255; p.shader = goldEdge(r)
         for (side in floatArrayOf(-1f, 1f)) {
             val edge = r.centerX() + side * (r.width() / 2f - r.height() * .5f)
             for (k in intArrayOf(-1, 0, 1)) c.drawPath(Path().apply {
@@ -243,7 +244,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         c.drawPath(hexagon(0f), p)
         p.shader = null
         p.color = 0xff1c0608.toInt(); c.drawPath(hexagon(w * .013f), p)
-        p.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0xffe0202c.toInt(), 0xff8a0a14.toInt(), 0xff4e050b.toInt(), 0xffa3101a.toInt()), floatArrayOf(0f, .45f, .7f, 1f), Shader.TileMode.CLAMP)
+        p.alpha = 255; p.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0xffe0202c.toInt(), 0xff8a0a14.toInt(), 0xff4e050b.toInt(), 0xffa3101a.toInt()), floatArrayOf(0f, .45f, .7f, 1f), Shader.TileMode.CLAMP)
         c.drawPath(hexagon(w * .019f), p)
         p.shader = null
         val sweep = (now % 3000L) / 900f
@@ -254,7 +255,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         }
         gem(c, r.centerX(), r.top, w * .020f); gem(c, r.centerX(), r.bottom, w * .020f)
         val size = r.height() * .40f; val half = width(value, size) / 2f; val shift = size * .42f
-        p.shader = LinearGradient(0f, cy - size * .5f, 0f, cy + size * .5f, intArrayOf(0xfffff0b8.toInt(), 0xffd98f35.toInt()), null, Shader.TileMode.CLAMP)
+        p.alpha = 255; p.shader = LinearGradient(0f, cy - size * .5f, 0f, cy + size * .5f, intArrayOf(0xfffff0b8.toInt(), 0xffd98f35.toInt()), null, Shader.TileMode.CLAMP)
         c.drawPath(Path().apply { moveTo(r.centerX() - half - shift, cy - size * .42f); lineTo(r.centerX() - half + size * .28f, cy); lineTo(r.centerX() - half - shift, cy + size * .42f); close() }, p)
         p.shader = null
         label(c, value, r.centerX() + shift, cy + size * .35f, size, IVORY, heading = true, metal = true)
@@ -271,8 +272,8 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
             lineTo(x, y + s * k); lineTo(x - s * .9f * k, y + s * .5f * k); lineTo(x - s * .9f * k, y - s * .5f * k); close()
         }
         p.style = Paint.Style.FILL
-        p.shader = goldEdge(RectF(x - s, y - s, x + s, y + s)); c.drawPath(hexagon(1f), p)
-        p.shader = LinearGradient(0f, y - s, 0f, y + s, if (lit) intArrayOf(0xffc41822.toInt(), 0xff4e050b.toInt()) else intArrayOf(0xff2f2022.toInt(), 0xff0d0607.toInt()), null, Shader.TileMode.CLAMP)
+        p.alpha = 255; p.shader = goldEdge(RectF(x - s, y - s, x + s, y + s)); c.drawPath(hexagon(1f), p)
+        p.alpha = 255; p.shader = LinearGradient(0f, y - s, 0f, y + s, if (lit) intArrayOf(0xffc41822.toInt(), 0xff4e050b.toInt()) else intArrayOf(0xff2f2022.toInt(), 0xff0d0607.toInt()), null, Shader.TileMode.CLAMP)
         c.drawPath(hexagon(.90f), p)
         p.shader = null
         icon(c, icon, x, y, s * .46f)
@@ -282,7 +283,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
 
     private fun icon(c: Canvas, name: String, x: Float, y: Float, s: Float) {
         val gold = LinearGradient(0f, y - s, 0f, y + s, intArrayOf(0xffffecb0.toInt(), 0xffe0a048.toInt(), 0xffa86524.toInt()), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
-        p.color = GOLD; p.shader = gold
+        p.color = GOLD; p.alpha = 255; p.shader = gold
         fun poly(vararg v: Float) = c.drawPath(Path().apply { for (i in v.indices step 2) if (i == 0) moveTo(x + v[0] * s, y + v[1] * s) else lineTo(x + v[i] * s, y + v[i + 1] * s); close() }, p)
         fun stroke(width: Float, block: () -> Unit) { p.style = Paint.Style.STROKE; p.strokeWidth = s * width; block(); p.style = Paint.Style.FILL }
         fun arc(from: Float, to: Float, radius: Float) = c.drawPath(Path().apply {
@@ -306,7 +307,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
                 for (i in 0..7) { val a = i * .7854f; val ax = cos(a); val ay = sin(a); poly(ax * 1f - ay * .17f, ay * 1f + ax * .17f, ax * 1f + ay * .17f, ay * 1f - ax * .17f, ax * .5f + ay * .26f, ay * .5f - ax * .26f, ax * .5f - ay * .26f, ay * .5f + ax * .26f) }
                 c.drawCircle(x, y, s * .72f, p); p.shader = null; p.color = 0xff1b0e0f.toInt(); c.drawCircle(x, y, s * .32f, p)
             }
-            "COLLECTION" -> { for (i in -1..1) { val o = i * .42f; p.shader = gold; poly(o - .42f, -.7f + kotlin.math.abs(i) * .16f, o + .42f, -.7f + kotlin.math.abs(i) * .16f, o + .42f, .7f + kotlin.math.abs(i) * .16f, o - .42f, .7f + kotlin.math.abs(i) * .16f)
+            "COLLECTION" -> { for (i in -1..1) { val o = i * .42f; p.alpha = 255; p.shader = gold; poly(o - .42f, -.7f + kotlin.math.abs(i) * .16f, o + .42f, -.7f + kotlin.math.abs(i) * .16f, o + .42f, .7f + kotlin.math.abs(i) * .16f, o - .42f, .7f + kotlin.math.abs(i) * .16f)
                 stroke(.06f) { p.shader = null; p.color = 0xff2a1210.toInt(); poly(o - .42f, -.7f + kotlin.math.abs(i) * .16f, o + .42f, -.7f + kotlin.math.abs(i) * .16f, o + .42f, .7f + kotlin.math.abs(i) * .16f, o - .42f, .7f + kotlin.math.abs(i) * .16f) } }
                 gem(c, x + s * .42f, y + s * .16f, s * .24f) }
             "PRACTICE" -> for (side in floatArrayOf(-1f, 1f)) {
@@ -386,7 +387,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
             for (e in 0..1) {
                 val ex = left + eyes[e * 2] * width; val ey = top + eyes[e * 2 + 1] * height - .003f * breath * width
                 p.style = Paint.Style.FILL
-                p.shader = RadialGradient(ex, ey, width * .042f, withAlpha(color, glow), withAlpha(color, 0f), Shader.TileMode.CLAMP)
+                p.alpha = 255; p.shader = RadialGradient(ex, ey, width * .042f, withAlpha(color, glow), withAlpha(color, 0f), Shader.TileMode.CLAMP)
                 c.drawCircle(ex, ey, width * .042f, p)
                 p.shader = null
             }
@@ -409,7 +410,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
     private fun emblem(engine: EngineInfo): Bitmap = Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888).also { bitmap ->
         val canvas = Canvas(bitmap)
         p.style = Paint.Style.FILL
-        p.shader = RadialGradient(180f, 130f, 230f, intArrayOf(engine.color, engine.color, 0xff0d0607.toInt()), floatArrayOf(0f, .30f, 1f), Shader.TileMode.CLAMP)
+        p.alpha = 255; p.shader = RadialGradient(180f, 130f, 230f, intArrayOf(engine.color, engine.color, 0xff0d0607.toInt()), floatArrayOf(0f, .30f, 1f), Shader.TileMode.CLAMP)
         canvas.drawCircle(180f, 180f, 176f, p)
         p.shader = null
         p.color = withAlpha(IVORY, .10f)
@@ -427,7 +428,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
             val canvas = Canvas(bitmap)
             canvas.clipPath(Path().apply { addCircle(180f, 180f, 176f, Path.Direction.CW) })
             p.style = Paint.Style.FILL
-            p.shader = RadialGradient(180f, 130f, 210f, if (name == PLAYER) 0xff6b5236.toInt() else 0xff7c1222.toInt(), 0xff12060a.toInt(), Shader.TileMode.CLAMP)
+            p.alpha = 255; p.shader = RadialGradient(180f, 130f, 210f, if (name == PLAYER) 0xff6b5236.toInt() else 0xff7c1222.toInt(), 0xff12060a.toInt(), Shader.TileMode.CLAMP)
             canvas.drawRect(0f, 0f, 360f, 360f, p)
             p.shader = null
             val cx = when (name) { KING -> .385f; PLAYER -> .46f; else -> .42f }; val cy = when (name) { KING -> .275f; PLAYER -> .295f; else -> .255f }
@@ -457,7 +458,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
             p.style = Paint.Style.FILL
         }
         val edge = goldEdge(RectF(x - r, y - r, x + r, y + r))
-        p.shader = edge; p.style = Paint.Style.STROKE; p.strokeWidth = r * .09f
+        p.alpha = 255; p.shader = edge; p.style = Paint.Style.STROKE; p.strokeWidth = r * .09f
         c.drawCircle(x, y, r * 1.02f, p)
         p.style = Paint.Style.FILL
         for (side in floatArrayOf(-1f, 1f)) for (i in 0..8) {
@@ -507,7 +508,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         fun ball(bx: Float, by: Float, size: Float) {
             p.color = edge; c.drawCircle(x(bx), y(by), size * r + outline / 2f, p)
             p.color = INK
-            p.shader = RadialGradient(x(bx - size * .35f), y(by - size * .35f), size * r * 1.5f, intArrayOf(metal[1], metal[2], metal[3]), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
+            p.alpha = 255; p.shader = RadialGradient(x(bx - size * .35f), y(by - size * .35f), size * r * 1.5f, intArrayOf(metal[1], metal[2], metal[3]), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
             c.drawCircle(x(bx), y(by), size * r - outline / 2f, p)
             p.shader = null
         }
@@ -602,7 +603,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         for (i in 3 downTo 1) { p.color = withAlpha(0xffff2018.toInt(), .07f); val g = m * i * .7f; c.drawRoundRect(outer.left - g, outer.top - g, outer.right + g, outer.bottom + g, m, m, p) }
         p.color = 0xff120809.toInt(); c.drawRect(outer.left, outer.top, outer.right, outer.bottom, p)
         p.style = Paint.Style.STROKE
-        p.shader = goldEdge(outer); p.strokeWidth = w * .009f
+        p.alpha = 255; p.shader = goldEdge(outer); p.strokeWidth = w * .009f
         c.drawRect(outer.left, outer.top, outer.right, outer.bottom, p)
         p.strokeWidth = w * .0035f
         c.drawRect(r.left - w * .004f, r.top - w * .004f, r.right + w * .004f, r.bottom + w * .004f, p)
@@ -627,7 +628,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
     fun square(c: Canvas, x: Float, y: Float, cell: Float, base: Int, light: Boolean) {
         val lift = if (light) 14 else 16
         val top = Color.rgb((Color.red(base) + lift).coerceAtMost(255), (Color.green(base) + lift).coerceAtMost(255), (Color.blue(base) + lift).coerceAtMost(255))
-        p.shader = LinearGradient(x, y, x + cell, y + cell, top, base, Shader.TileMode.CLAMP)
+        p.alpha = 255; p.shader = LinearGradient(x, y, x + cell, y + cell, top, base, Shader.TileMode.CLAMP)
         c.drawRect(x, y, x + cell, y + cell, p)
         p.shader = null
     }

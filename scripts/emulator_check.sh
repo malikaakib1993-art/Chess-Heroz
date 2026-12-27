@@ -29,7 +29,7 @@ XML
   sleep 6
   read -r w h < <(adb shell wm size | tail -1 | sed 's/.*: //; s/x/ /')
   adb exec-out screencap -p > "shots/$engine-1-home.png"
-  adb shell input tap $((w / 2)) $((h * 73 / 100))   # CONTINUE GAME
+  adb shell input tap $((w / 2)) $((h * 69 / 100))   # CONTINUE GAME
   sleep 5
   adb exec-out screencap -p > "shots/$engine-2-thinking.png"
   adb shell ps -A | grep -i "lib$engine" || true
@@ -43,6 +43,11 @@ XML
   adb exec-out screencap -p > "shots/$engine-3-reply.png"
   if [ "$moves" -ge 10 ]; then echo "$engine: replied, $(adb shell run-as $APP cat "shared_prefs/$PREFS" | grep saved_game)"; else echo "$engine: NO REPLY"; failed=1; fi
 done
+# A tournament between engines, for the pictures.
+tap() { adb shell input tap $((w * $1 / 100)) $((h * $2 / 100)); sleep 3; }
+adb shell am force-stop $APP; adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 6
+tap 38 79; tap 50 49; adb exec-out screencap -p > shots/tournament-1.png
+tap 50 77; tap 50 74; sleep 12; adb exec-out screencap -p > shots/tournament-2.png
 # Leaving the app must end the engine program.
 adb shell input keyevent KEYCODE_HOME
 sleep 2
