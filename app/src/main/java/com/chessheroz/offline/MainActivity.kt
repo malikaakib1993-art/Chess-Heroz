@@ -3,34 +3,56 @@ package com.chessheroz.offline
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
+import android.os.Build
 import android.os.Bundle
 import android.graphics.*
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
+import android.widget.FrameLayout
 import android.speech.tts.TextToSpeech
 import android.media.AudioManager
 import android.media.ToneGenerator
 import java.util.Locale
 import kotlin.math.min
-import kotlin.random.Random
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
+    private lateinit var chessView: ChessView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(12, 10, 16)
         window.navigationBarColor = Color.rgb(12, 10, 16)
         AppContextHolder.context = this
-        setContentView(ChessView())
+        chessView = ChessView()
+        // Android 15 draws apps edge to edge; keep the canvas clear of the system bars.
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.rgb(12, 10, 16))
+        root.addView(chessView)
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            }
+            insets
+        }
+        setContentView(root)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (!chessView.handleBack()) {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
     }
 }
 
-private data class Move(val from: Int, val to: Int, val promotion: Char = ' ')
-private data class Position(
-    val board: CharArray, val white: Boolean, val castle: Int, val ep: Int,
-    val half: Int, val full: Int
-) {
-    fun copyDeep() = copy(board = board.copyOf())
-}
 
 private class ChessView : View(AppContextHolder.context) {
     companion object { private val LIGHT = Color.rgb(229,207,170); private val DARK = Color.rgb(101,70,56) }
@@ -42,7 +64,7 @@ private class ChessView : View(AppContextHolder.context) {
     private var speechReady = false
     private var announcedOpening = ""
     private val playedMoves = mutableListOf<String>()
-    private var pos = initial()
+    private var pos = ChessRules.initial()
     private var selected = -1
     private var targets = emptyList<Move>()
     private var message = "YOUR MOVE  •  WHITE"
@@ -81,6 +103,8 @@ private class ChessView : View(AppContextHolder.context) {
     private var resultProgress = 1f
     private var resultAnimator: ValueAnimator? = null
     private var aiTurnRunnable: Runnable? = null
+    private val searchExecutor = Executors.newSingleThreadExecutor()
+    private var activeSearch: ChessEngine? = null
     private val glyph = mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",
         'k' to "♚",'q' to "♛",'r' to "♜",'b' to "♝",'n' to "♞",'p' to "♟")
 
@@ -92,6 +116,7 @@ private class ChessView : View(AppContextHolder.context) {
         toneGenerator = try { ToneGenerator(AudioManager.STREAM_MUSIC, 55) } catch (_: Exception) { null }
         selectedAvatar = preferences.getString("selected_avatar", "CAISSA") ?: "CAISSA"
         history.add(pos.copyDeep())
+        restoreSavedGame()
         speech = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 speech.language = Locale.US
@@ -108,6 +133,7 @@ private class ChessView : View(AppContextHolder.context) {
 
     override fun onDetachedFromWindow() {
         cancelPendingAiTurn()
+        searchExecutor.shutdownNow()
         moveAnimator?.cancel()
         impactAnimator?.cancel()
         avatarIntroAnimator?.cancel()
@@ -273,7 +299,7 @@ private class ChessView : View(AppContextHolder.context) {
             bg.style = Paint.Style.FILL
         }
         val kingSquare = pos.board.indexOf(if (pos.white) 'K' else 'k')
-        if (kingSquare >= 0 && attacked(pos, kingSquare, if (pos.white) -1 else 1)) {
+        if (kingSquare >= 0 && ChessRules.attacked(pos, kingSquare, if (pos.white) -1 else 1)) {
             val kx = left + (kingSquare % 8 + .5f) * cell
             val ky = boardTop + (kingSquare / 8 + .5f) * cell
             bg.color = 0x99ed4545.toInt()
@@ -286,9 +312,9 @@ private class ChessView : View(AppContextHolder.context) {
         text.typeface = Typeface.create("serif",Typeface.BOLD)
         text.textSize = cell*.105f
         for (index in 0..7) {
-            text.color = if (index % 2 == 0) 0xff72513b.toInt() else 0xffffe3b8.toInt()
-            c.drawText(('a'.code + index).toChar().toString(), left+(index+.5f)*cell, boardRect.bottom-cell*.045f, text)
             text.color = if (index % 2 == 0) 0xffffe3b8.toInt() else 0xff72513b.toInt()
+            c.drawText(('a'.code + index).toChar().toString(), left+(index+.5f)*cell, boardRect.bottom-cell*.045f, text)
+            text.color = if (index % 2 == 0) 0xff72513b.toInt() else 0xffffe3b8.toInt()
             c.drawText((8-index).toString(), left+cell*.12f, boardTop+(index+.20f)*cell, text)
         }
         bg.color=0xffffc66d.toInt(); bg.style=Paint.Style.STROKE; bg.strokeWidth=2f
@@ -311,6 +337,7 @@ private class ChessView : View(AppContextHolder.context) {
             bg.style=Paint.Style.FILL
             text.color=0xffffd99a.toInt(); text.textSize=w*.027f; text.typeface=Typeface.create("sans-serif",Typeface.BOLD)
             val buttonLabel = if (label == "LEVEL") listOf("EASY","NORMAL","HARD")[difficulty] else label
+            if (label == "NEW GAME") text.textSize=w*.022f
             c.drawText(buttonLabel,r.centerX(),r.centerY()+w*.012f,text)
         }
         buttonRects=rects
@@ -410,12 +437,13 @@ private class ChessView : View(AppContextHolder.context) {
             homeRects.forEach { (name, rect) ->
                 if (rect.contains(e.x, e.y)) {
                     when (name) {
-                        "PLAY NOW" -> { cancelPendingAiTurn(); screen = "BOARD"; pos = initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); gameFinished = false; lastMove = null; lastCapture = false; selected = -1; targets = emptyList(); announcedOpening = ""; message = "YOUR MOVE  •  WHITE"; startGameIntro() }
+                        "PLAY NOW" -> { resetGame(); screen = "BOARD"; startGameIntro() }
+                        "CONTINUE" -> { screen = "BOARD"; scheduleAiTurn() }
                         "PRACTICE" -> screen = "PRACTICE"
                         "PRACTICE_LEVEL_0" -> { difficulty = 0; savePreferences() }
                         "PRACTICE_LEVEL_1" -> { difficulty = 1; savePreferences() }
                         "PRACTICE_LEVEL_2" -> { difficulty = 2; savePreferences() }
-                        "START_PRACTICE" -> { cancelPendingAiTurn(); screen = "BOARD"; pos = initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); gameFinished = false; lastMove = null; lastCapture = false; selected = -1; targets = emptyList(); announcedOpening = ""; message = "YOUR MOVE  •  WHITE"; startGameIntro() }
+                        "START_PRACTICE" -> { resetGame(); screen = "BOARD"; startGameIntro() }
                         "COLLECTION" -> screen = "COLLECTION"
                         "SETTINGS" -> screen = "SETTINGS"
                         "BACK" -> { screen = "HOME"; startAvatarIntro() }
@@ -427,6 +455,22 @@ private class ChessView : View(AppContextHolder.context) {
                         "DIFFICULTY" -> { difficulty = (difficulty + 1) % 3; savePreferences() }
                         "VOICE" -> { voiceAnnouncements = !voiceAnnouncements; savePreferences() }
                         "SOUND" -> { soundEffects = !soundEffects; savePreferences(); playMoveSound(false) }
+                    }
+                    invalidate()
+                    return true
+                }
+            }
+            return true
+        }
+        // The result panel covers the board buttons, so it must receive touches first.
+        if (gameFinished) {
+            resultRects.forEach { (name, rect) ->
+                if (rect.contains(e.x, e.y)) {
+                    when (name) {
+                        "REMATCH" -> {
+                            resetGame(); startGameIntro()
+                        }
+                        "HOME" -> goHome()
                     }
                     invalidate()
                     return true
@@ -449,57 +493,45 @@ private class ChessView : View(AppContextHolder.context) {
                     message = "YOUR MOVE  •  WHITE"
                     selected = -1
                     targets = emptyList()
+                    saveGame()
                 }
             }
-            "NEW GAME" -> { cancelPendingAiTurn(); pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); gameFinished=false; lastMove=null; lastCapture=false; announcedOpening=""; message="YOUR MOVE  •  WHITE"; startGameIntro() }
+            "NEW GAME" -> { resetGame(); startGameIntro() }
             "HINT" -> {
-                val moves = legal(pos)
-                val best = if (moves.isNotEmpty()) chooseAi(pos) else null
-                if (best != null) {
-                    selected = best.from
-                    targets = listOf(best)
-                    message = "$selectedAvatar'S ADVICE • TRY THE GOLDEN MOVE"
+                if (pos.white && !gameFinished) {
+                    cancelPendingAiTurn()
+                    selected = -1
+                    targets = emptyList()
+                    message = "$selectedAvatar IS THINKING…"
+                    requestMove { best ->
+                        selected = best.from
+                        targets = listOf(best)
+                        message = "$selectedAvatar'S ADVICE • TRY THE GOLDEN MOVE"
+                    }
                 }
             }
             "LEVEL" -> { difficulty = (difficulty + 1) % 3; savePreferences(); message = "$selectedAvatar • " + listOf("EASY","NORMAL","HARD")[difficulty] }
             "CLAIM" -> {
-                val occurrences = history.count { positionKey(it) == positionKey(pos) }
+                val occurrences = history.count { ChessRules.positionKey(it) == ChessRules.positionKey(pos) }
                 val threefold = ChessDrawRules.isThreefoldClaimable(occurrences)
                 val fiftyMove = ChessDrawRules.isFiftyMoveClaimable(pos.half)
                 if (threefold || fiftyMove) {
+                    cancelPendingAiTurn()
                     gameFinished = true
+                    saveGame()
                     message = if (threefold) "DRAW CLAIMED • THREEFOLD REPETITION" else "DRAW CLAIMED • 50-MOVE RULE"
                     startResultAnimation()
                 } else {
                     message = "DRAW NOT AVAILABLE • NEED 3 REPETITIONS OR 50 MOVES"
                 }
             }
-            "HOME" -> { screen = "HOME"; selected = -1; targets = emptyList(); startAvatarIntro() }
+            "HOME" -> goHome()
         }; invalidate(); return true } }
-        if (gameFinished) {
-            resultRects.forEach { (name, rect) ->
-                if (rect.contains(e.x, e.y)) {
-                    when (name) {
-                        "REMATCH" -> {
-                            cancelPendingAiTurn()
-                            pos = initial(); history.clear(); history.add(pos.copyDeep())
-                            playedMoves.clear(); selected = -1; targets = emptyList()
-                            gameFinished = false; lastMove = null; lastCapture = false
-                            announcedOpening = ""; message = "YOUR MOVE  •  WHITE"
-                        }
-                        "HOME" -> { screen = "HOME"; selected = -1; targets = emptyList() }
-                    }
-                    invalidate()
-                    return true
-                }
-            }
-            return true
-        }
         if(!boardRect.contains(e.x,e.y) || !pos.white) return true
         val f=((e.x-boardRect.left)/(boardRect.width()/8)).toInt().coerceIn(0,7)
         val r=((e.y-boardRect.top)/(boardRect.height()/8)).toInt().coerceIn(0,7)
         val sq=r*8+f; val p=pos.board[sq]
-        if(selected<0) { if(p!=' '&&p.isUpperCase()){selected=sq;targets=legal(pos).filter{it.from==sq}} }
+        if(selected<0) { if(p!=' '&&p.isUpperCase()){selected=sq;targets=ChessRules.legal(pos).filter{it.from==sq}} }
         else {
             val m=targets.firstOrNull{it.to==sq}
             if(m!=null) {
@@ -515,123 +547,121 @@ private class ChessView : View(AppContextHolder.context) {
                 } else {
                     completePlayerMove(m)
                 }
-            } else if(p!=' '&&p.isUpperCase()){selected=sq;targets=legal(pos).filter{it.from==sq}} else {selected=-1;targets= emptyList()}
+            } else if(p!=' '&&p.isUpperCase()){selected=sq;targets=ChessRules.legal(pos).filter{it.from==sq}} else {selected=-1;targets= emptyList()}
         }
         invalidate(); return true
     }
 
+    /** Draws a piece about 2r tall centred on (cx, cy): filled body, contrasting outline, small highlights. */
     private fun drawFantasyPiece(c: Canvas, cx: Float, cy: Float, r: Float, piece: Char) {
         val lightSide = piece.isUpperCase()
-        val gold = if (lightSide) 0xffffdf9b.toInt() else 0xff4a3036.toInt()
+        val body = if (lightSide) 0xffffdf9b.toInt() else 0xff4a3036.toInt()
         val edge = if (lightSide) 0xff6b4328.toInt() else 0xffffbd62.toInt()
         val shine = if (lightSide) 0xfffff4d8.toInt() else 0xffc78c59.toInt()
+        val outline = maxOf(1.2f, r * .07f)
+        fun x(v: Float) = cx + v * r
+        fun y(v: Float) = cy + v * r
+        fun shape(path: Path) {
+            bg.style = Paint.Style.FILL; bg.color = body; c.drawPath(path, bg)
+            bg.style = Paint.Style.STROKE; bg.strokeWidth = outline; bg.color = edge; c.drawPath(path, bg)
+            bg.style = Paint.Style.FILL
+        }
+        fun ball(px: Float, py: Float, size: Float) {
+            bg.color = edge; c.drawCircle(x(px), y(py), size * r + outline / 2f, bg)
+            bg.color = body; c.drawCircle(x(px), y(py), size * r - outline / 2f, bg)
+        }
+        fun band(half: Float, top: Float, bottom: Float) {
+            bg.color = edge
+            c.drawRoundRect(x(-half), y(top), x(half), y(bottom), r * .07f, r * .07f, bg)
+            bg.color = body
+            c.drawRoundRect(x(-half) + outline, y(top) + outline, x(half) - outline, y(bottom) - outline, r * .05f, r * .05f, bg)
+        }
+        // Flared column shared by most pieces: narrow at the top, wide at the base.
+        fun column(topHalf: Float, top: Float, bottomHalf: Float) = shape(Path().apply {
+            moveTo(x(-topHalf), y(top))
+            cubicTo(x(-topHalf), y(.25f), x(-bottomHalf), y(.35f), x(-bottomHalf), y(.68f))
+            lineTo(x(bottomHalf), y(.68f))
+            cubicTo(x(bottomHalf), y(.35f), x(topHalf), y(.25f), x(topHalf), y(top))
+            close()
+        })
+
         bg.style = Paint.Style.FILL
         bg.color = 0x55000000
-        c.drawOval(cx-r*.62f,cy+r*.62f,cx+r*.62f,cy+r*.86f,bg)
-        bg.color = edge
-        c.drawRoundRect(cx-r*.58f,cy+r*.48f,cx+r*.58f,cy+r*.69f,r*.12f,r*.12f,bg)
-        bg.color = gold
-        c.drawRoundRect(cx-r*.48f,cy+r*.38f,cx+r*.48f,cy+r*.54f,r*.10f,r*.10f,bg)
-        val top = cy-r*.53f
+        c.drawOval(x(-.78f), y(.76f), x(.78f), y(1.04f), bg)
         when (piece.uppercaseChar()) {
             'P' -> {
-                c.drawOval(cx-r*.28f,top+r*.48f,cx+r*.28f,cy+r*.43f,bg)
-                c.drawRoundRect(cx-r*.20f,cy-r*.03f,cx+r*.20f,cy+r*.45f,r*.12f,r*.12f,bg)
-                bg.color = edge
-                c.drawRoundRect(cx-r*.23f,cy+r*.23f,cx+r*.23f,cy+r*.29f,r*.03f,r*.03f,bg)
-                bg.color = shine
-                c.drawCircle(cx,top+r*.55f,r*.035f,bg)
+                column(.17f, -.10f, .44f)
+                ball(0f, -.32f, .31f)
             }
             'R' -> {
-                c.drawRoundRect(cx-r*.34f,top+r*.43f,cx+r*.34f,cy+r*.45f,r*.08f,r*.08f,bg)
-                c.drawRect(cx-r*.34f,top+r*.35f,cx-r*.17f,top+r*.52f,bg)
-                c.drawRect(cx-r*.08f,top+r*.35f,cx+r*.08f,top+r*.52f,bg)
-                c.drawRect(cx+r*.17f,top+r*.35f,cx+r*.34f,top+r*.52f,bg)
-                bg.color = edge
-                c.drawRect(cx-r*.25f,top+r*.61f,cx+r*.25f,top+r*.67f,bg)
-                bg.color = shine
-                c.drawCircle(cx,top+r*.57f,r*.045f,bg)
+                column(.36f, -.30f, .50f)
+                shape(Path().apply {
+                    moveTo(x(-.54f), y(-.82f)); lineTo(x(-.28f), y(-.82f)); lineTo(x(-.28f), y(-.62f))
+                    lineTo(x(-.13f), y(-.62f)); lineTo(x(-.13f), y(-.82f)); lineTo(x(.13f), y(-.82f))
+                    lineTo(x(.13f), y(-.62f)); lineTo(x(.28f), y(-.62f)); lineTo(x(.28f), y(-.82f))
+                    lineTo(x(.54f), y(-.82f)); lineTo(x(.54f), y(-.42f)); lineTo(x(.38f), y(-.26f))
+                    lineTo(x(-.38f), y(-.26f)); lineTo(x(-.54f), y(-.42f)); close()
+                })
             }
             'N' -> {
-                // Sculpted horse-head knight with raised ears, muzzle and flowing mane.
-                val neck = Path().apply {
-                    moveTo(cx-r*.38f,cy+r*.43f)
-                    lineTo(cx-r*.29f,cy+r*.08f)
-                    lineTo(cx-r*.17f,top+r*.48f)
-                    lineTo(cx+r*.02f,top+r*.34f)
-                    lineTo(cx+r*.20f,top+r*.43f)
-                    lineTo(cx+r*.36f,top+r*.61f)
-                    lineTo(cx+r*.27f,top+r*.73f)
-                    lineTo(cx+r*.10f,top+r*.69f)
-                    lineTo(cx+r*.02f,cy+r*.20f)
-                    lineTo(cx-r*.04f,cy+r*.43f)
+                shape(Path().apply {
+                    moveTo(x(-.50f), y(.68f))
+                    cubicTo(x(-.62f), y(.10f), x(-.60f), y(-.55f), x(-.12f), y(-.72f))
+                    lineTo(x(-.10f), y(-1.0f)); lineTo(x(.12f), y(-.74f))
+                    cubicTo(x(.36f), y(-.64f), x(.48f), y(-.38f), x(.72f), y(-.10f))
+                    lineTo(x(.62f), y(.10f)); lineTo(x(.42f), y(.12f))
+                    cubicTo(x(.28f), y(-.02f), x(.18f), y(-.02f), x(.06f), y(.02f))
+                    cubicTo(x(.12f), y(.28f), x(.46f), y(.36f), x(.50f), y(.68f))
                     close()
-                }
-                c.drawPath(neck,bg)
-                val muzzle = Path().apply {
-                    moveTo(cx+r*.12f,top+r*.48f)
-                    lineTo(cx+r*.40f,top+r*.56f)
-                    lineTo(cx+r*.43f,top+r*.68f)
-                    lineTo(cx+r*.23f,top+r*.70f)
-                    lineTo(cx+r*.12f,top+r*.61f)
-                    close()
-                }
-                c.drawPath(muzzle,bg)
+                })
                 bg.color = edge
-                val ear = Path().apply {
-                    moveTo(cx-r*.17f,top+r*.49f)
-                    lineTo(cx-r*.22f,top+r*.24f)
-                    lineTo(cx-r*.04f,top+r*.40f)
-                    close()
-                }
-                c.drawPath(ear,bg)
-                bg.color = shine
-                c.drawCircle(cx+r*.22f,top+r*.57f,r*.035f,bg)
-                bg.style = Paint.Style.STROKE
-                bg.strokeWidth = maxOf(1f,r*.035f)
-                c.drawLine(cx-r*.27f,top+r*.51f,cx-r*.10f,top+r*.66f,bg)
-                c.drawLine(cx-r*.23f,top+r*.62f,cx-r*.05f,top+r*.75f,bg)
+                c.drawCircle(x(.17f), y(-.40f), r * .07f, bg)
+                bg.style = Paint.Style.STROKE; bg.strokeWidth = outline
+                c.drawLine(x(-.40f), y(-.22f), x(-.18f), y(-.30f), bg)
+                c.drawLine(x(-.44f), y(.08f), x(-.20f), y(-.02f), bg)
                 bg.style = Paint.Style.FILL
             }
             'B' -> {
-                c.drawOval(cx-r*.28f,top+r*.32f,cx+r*.28f,cy+r*.46f,bg)
-                bg.color = shine
-                c.drawLine(cx-r*.12f,top+r*.44f,cx+r*.13f,top+r*.62f,bg)
-                bg.color = edge
-                c.drawOval(cx-r*.07f,top+r*.54f,cx+r*.07f,top+r*.67f,bg)
-                bg.color = shine
-                c.drawCircle(cx,top+r*.38f,r*.045f,bg)
+                column(.16f, .0f, .46f)
+                shape(Path().apply {
+                    moveTo(x(0f), y(-.84f))
+                    cubicTo(x(.44f), y(-.50f), x(.46f), y(-.16f), x(.22f), y(.06f))
+                    lineTo(x(-.22f), y(.06f))
+                    cubicTo(x(-.46f), y(-.16f), x(-.44f), y(-.50f), x(0f), y(-.84f))
+                    close()
+                })
+                ball(0f, -.88f, .12f)
+                bg.color = edge; bg.style = Paint.Style.STROKE; bg.strokeWidth = r * .10f
+                c.drawLine(x(.02f), y(-.26f), x(.24f), y(-.52f), bg)
+                bg.style = Paint.Style.FILL
             }
             'Q' -> {
-                c.drawOval(cx-r*.34f,top+r*.40f,cx+r*.34f,cy+r*.45f,bg)
-                for (i in -1..1) {
-                    val crownX = cx+i*r*.25f
-                    val crownY = top+r*(if(i==0) .31f else .42f)
-                    c.drawCircle(crownX,crownY,r*.10f,bg)
-                    bg.color = shine
-                    c.drawCircle(crownX,crownY,r*.035f,bg)
-                    bg.color = gold
-                }
-                bg.color = edge
-                c.drawRoundRect(cx-r*.25f,top+r*.61f,cx+r*.25f,top+r*.67f,r*.03f,r*.03f,bg)
+                column(.26f, -.10f, .52f)
+                shape(Path().apply {
+                    moveTo(x(-.36f), y(.0f)); lineTo(x(-.70f), y(-.66f)); lineTo(x(-.32f), y(-.36f))
+                    lineTo(x(0f), y(-.84f)); lineTo(x(.32f), y(-.36f)); lineTo(x(.70f), y(-.66f))
+                    lineTo(x(.36f), y(.0f)); close()
+                })
+                ball(-.70f, -.70f, .12f); ball(0f, -.88f, .13f); ball(.70f, -.70f, .12f)
             }
             'K' -> {
-                c.drawOval(cx-r*.34f,top+r*.45f,cx+r*.34f,cy+r*.45f,bg)
-                c.drawRect(cx-r*.055f,top+r*.13f,cx+r*.055f,top+r*.55f,bg)
-                c.drawRect(cx-r*.22f,top+r*.28f,cx+r*.22f,top+r*.39f,bg)
-                bg.color = shine
-                c.drawCircle(cx,top+r*.18f,r*.055f,bg)
-                bg.color = edge
-                c.drawRoundRect(cx-r*.25f,top+r*.61f,cx+r*.25f,top+r*.67f,r*.03f,r*.03f,bg)
+                column(.26f, -.10f, .52f)
+                shape(Path().apply {
+                    moveTo(x(-.32f), y(.0f)); lineTo(x(-.52f), y(-.44f))
+                    cubicTo(x(-.34f), y(-.66f), x(.34f), y(-.66f), x(.52f), y(-.44f))
+                    lineTo(x(.32f), y(.0f)); close()
+                })
+                shape(Path().apply {
+                    moveTo(x(-.08f), y(-.58f)); lineTo(x(-.08f), y(-.74f)); lineTo(x(-.24f), y(-.74f))
+                    lineTo(x(-.24f), y(-.90f)); lineTo(x(-.08f), y(-.90f)); lineTo(x(-.08f), y(-1.06f))
+                    lineTo(x(.08f), y(-1.06f)); lineTo(x(.08f), y(-.90f)); lineTo(x(.24f), y(-.90f))
+                    lineTo(x(.24f), y(-.74f)); lineTo(x(.08f), y(-.74f)); lineTo(x(.08f), y(-.58f)); close()
+                })
             }
         }
-        bg.color = edge
-        bg.style = Paint.Style.STROKE
-        bg.strokeWidth = maxOf(1.2f,r*.045f)
-        c.drawRoundRect(cx-r*.58f,cy+r*.48f,cx+r*.58f,cy+r*.69f,r*.12f,r*.12f,bg)
-        bg.style = Paint.Style.FILL
+        band(.68f, .64f, .92f)
         bg.color = shine
-        c.drawCircle(cx-r*.30f,cy+r*.52f,r*.035f,bg)
+        c.drawCircle(x(-.42f), y(.78f), r * .05f, bg)
     }
 
     private fun drawCaissaEmblem(c: Canvas, cx: Float, cy: Float, radius: Float) {
@@ -845,16 +875,17 @@ private class ChessView : View(AppContextHolder.context) {
             text.color = muted
             text.textSize = w * 0.035f
             c.drawText("Your offline chess companion", w / 2, h * 0.405f, text)
-            val labels = listOf("PLAY NOW", "PRACTICE", "COLLECTION", "SETTINGS")
+            val resumable = canContinue()
+            val labels = (if (resumable) listOf("CONTINUE") else emptyList()) + listOf("PLAY NOW", "PRACTICE", "COLLECTION", "SETTINGS")
             val bw = w * 0.78f
-            val bh = h * 0.085f
-            val gap = h * 0.025f
+            val bh = h * (if (resumable) 0.07f else 0.085f)
+            val gap = h * (if (resumable) 0.018f else 0.025f)
             val startY = h * 0.46f
             labels.forEachIndexed { index, label ->
                 val top = startY + index * (bh + gap)
                 val r = RectF((w - bw) / 2, top, (w + bw) / 2, top + bh)
                 rects[label] = r
-                bg.color = 0x99000000
+                bg.color = 0x99000000.toInt()
                 c.drawRoundRect(r.left,r.top+h*.008f,r.right,r.bottom+h*.008f,14f,14f,bg)
                 bg.shader = LinearGradient(r.left,r.top,r.left,r.bottom,
                     if (index == 0) intArrayOf(0xff87462f.toInt(),0xff482633.toInt(),0xff2a1b27.toInt())
@@ -878,7 +909,7 @@ private class ChessView : View(AppContextHolder.context) {
             text.color = muted
             text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             text.textSize = w * 0.027f
-            c.drawText("OFFLINE PLAY  •  NO ACCOUNT REQUIRED", w / 2, h * 0.91f, text)
+            c.drawText("OFFLINE PLAY  •  NO ACCOUNT REQUIRED", w / 2, h * 0.93f, text)
         } else if (screen == "PRACTICE") {
             text.color = cream
             text.typeface = Typeface.create("serif", Typeface.BOLD)
@@ -1043,39 +1074,20 @@ private class ChessView : View(AppContextHolder.context) {
             text.color = muted
             text.textSize = w * 0.028f
             text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-            c.drawText("Changes apply to your offline practice game", w / 2, h * 0.82f, text)
+            c.drawText("Changes apply to your offline practice game", w / 2, h * 0.91f, text)
         }
         homeRects = rects
     }
 
-    private fun effectiveEnPassantSquare(position: Position): Int {
-        if (position.ep < 0) return -1
-        val hasLegalCapture = pseudo(position).any { move ->
-            position.board[move.from].lowercaseChar() == 'p' &&
-                move.to == position.ep &&
-                !inCheck(apply(position, move), position.white)
-        }
-        return ChessPositionKeys.effectiveEnPassantSquare(position.ep, hasLegalCapture)
-    }
-
-    private fun positionKey(position: Position): String =
-        ChessPositionKeys.repetition(position.board.concatToString(), position.white, position.castle, effectiveEnPassantSquare(position))
-
-    private fun searchCacheKey(position: Position): String =
-        ChessPositionKeys.search(position.board.concatToString(), position.white, position.castle, effectiveEnPassantSquare(position), position.half)
-
-    private fun insufficientMaterial(position: Position): Boolean =
-        ChessDrawRules.insufficientMaterial(position.board)
-
     private fun statusMessage(position: Position): String {
-        val moves = legal(position)
+        val moves = ChessRules.legal(position)
         if (moves.isEmpty()) {
             startResultAnimation()
             gameFinished = true
-            if (!inCheck(position)) return "STALEMATE • DRAW"
+            if (!ChessRules.inCheck(position)) return "STALEMATE • DRAW"
             return if (position.white) "CHECKMATE • $selectedAvatar WINS" else "CHECKMATE • YOU WIN"
         }
-        if (insufficientMaterial(position)) {
+        if (ChessRules.insufficientMaterial(position)) {
             startResultAnimation()
             gameFinished = true
             return "DRAW • INSUFFICIENT MATERIAL"
@@ -1085,13 +1097,13 @@ private class ChessView : View(AppContextHolder.context) {
             gameFinished = true
             return "DRAW • 75-MOVE RULE"
         }
-        val key = positionKey(position)
-        if (ChessDrawRules.isFivefoldRepetition(history.count { positionKey(it) == key })) {
+        val key = ChessRules.positionKey(position)
+        if (ChessDrawRules.isFivefoldRepetition(history.count { ChessRules.positionKey(it) == key })) {
             startResultAnimation()
             gameFinished = true
             return "DRAW • FIVEFOLD REPETITION"
         }
-        if (inCheck(position)) return if (position.white) "CHECK • YOUR KING" else "CHECK • $selectedAvatar KING"
+        if (ChessRules.inCheck(position)) return if (position.white) "CHECK • YOUR KING" else "CHECK • $selectedAvatar KING"
         return if (position.white) "YOUR MOVE  •  WHITE" else "$selectedAvatar • BLACK TO MOVE"
     }
 
@@ -1139,48 +1151,119 @@ private class ChessView : View(AppContextHolder.context) {
     private fun cancelPendingAiTurn() {
         aiTurnRunnable?.let { removeCallbacks(it) }
         aiTurnRunnable = null
+        activeSearch?.cancel()
+        activeSearch = null
+    }
+
+    /** Searches off the UI thread; a result is dropped if the search was cancelled meanwhile. */
+    private fun requestMove(onMove: (Move) -> Unit) {
+        val engine = ChessEngine()
+        activeSearch = engine
+        val position = pos.copyDeep()
+        val level = difficulty
+        searchExecutor.execute {
+            val move = engine.chooseMove(position, level)
+            post {
+                if (activeSearch === engine) {
+                    activeSearch = null
+                    if (move != null) onMove(move)
+                    invalidate()
+                }
+            }
+        }
+    }
+
+    private fun resetGame() {
+        cancelPendingAiTurn()
+        pos = ChessRules.initial()
+        history.clear(); history.add(pos.copyDeep())
+        playedMoves.clear()
+        selected = -1; targets = emptyList()
+        gameFinished = false
+        lastMove = null; lastCapture = false
+        announcedOpening = ""
+        message = "YOUR MOVE  •  WHITE"
+        saveGame()
+    }
+
+    private fun goHome() {
+        cancelPendingAiTurn()
+        screen = "HOME"
+        selected = -1
+        targets = emptyList()
+        if (!gameFinished && pos.white) message = statusMessage(pos)
+        startAvatarIntro()
+        invalidate()
+    }
+
+    /** Returns false when the app itself should handle Back (already on the home screen). */
+    fun handleBack(): Boolean {
+        if (screen == "HOME") return false
+        goHome()
+        return true
+    }
+
+    private fun canContinue() = !gameFinished && playedMoves.isNotEmpty()
+
+    private fun saveGame() {
+        preferences.edit().putString("saved_game", if (canContinue()) playedMoves.joinToString(" ") else "").apply()
+    }
+
+    /** Rebuilds an unfinished game by replaying its moves; an invalid save is ignored. */
+    private fun restoreSavedGame() {
+        val saved = preferences.getString("saved_game", "").orEmpty()
+        if (saved.isEmpty()) return
+        for (name in saved.split(" ")) {
+            val move = ChessRules.legal(pos).firstOrNull { ChessRules.uci(it) == name }
+            if (move == null) { resetGame(); return }
+            playedMoves.add(name)
+            pos = ChessRules.apply(pos, move)
+            history.add(pos.copyDeep())
+            lastMove = move
+        }
+        announcedOpening = openingName()
+        message = statusMessage(pos)
     }
 
     private fun completePlayerMove(move: Move) {
-        playedMoves.add(uci(move))
-        lastCapture = pos.board[move.to] != ' ' || (pos.board[move.from].uppercaseChar() == 'P' && move.to == pos.ep)
-        startMoveAnimation(move, if (move.promotion != ' ') move.promotion else pos.board[move.from])
-        pos = apply(pos, move)
+        cancelPendingAiTurn()
+        playMove(move)
+        scheduleAiTurn()
+    }
+
+    private fun playMove(move: Move) {
+        playedMoves.add(ChessRules.uci(move))
+        val piece = pos.board[move.from]
+        lastCapture = pos.board[move.to] != ' ' || (piece.uppercaseChar() == 'P' && move.to == pos.ep)
+        val shown = when {
+            move.promotion == ' ' -> piece
+            pos.white -> move.promotion
+            else -> move.promotion.lowercaseChar()
+        }
+        startMoveAnimation(move, shown)
+        pos = ChessRules.apply(pos, move)
         lastMove = move
         history.add(pos.copyDeep())
         announceOpeningIfNew()
         selected = -1
         targets = emptyList()
         message = statusMessage(pos)
+        saveGame()
         playMoveSound(lastCapture, message.startsWith("CHECK"))
         invalidate()
-        cancelPendingAiTurn()
-        if (!gameFinished && !pos.white && legal(pos).isNotEmpty()) {
-            val task = Runnable {
-                aiTurnRunnable = null
-                if (!gameFinished && !pos.white && legal(pos).isNotEmpty()) {
-                    val ai = chooseAi(pos)
-                    playedMoves.add(uci(ai))
-                    lastCapture = pos.board[ai.to] != ' ' || (pos.board[ai.from].uppercaseChar() == 'P' && ai.to == pos.ep)
-                    startMoveAnimation(ai, if (ai.promotion != ' ') ai.promotion else pos.board[ai.from])
-                    pos = apply(pos, ai)
-                    lastMove = ai
-                    history.add(pos.copyDeep())
-                    announceOpeningIfNew()
-                    message = statusMessage(pos)
-                    playMoveSound(lastCapture, message.startsWith("CHECK"))
-                    invalidate()
-                }
-            }
-            aiTurnRunnable = task
-            postDelayed(task, 350)
-        }
     }
 
-    private fun uci(m: Move): String {
-        fun name(i:Int) = "abcdefgh"[i%8].toString() + (8-i/8).toString()
-        return name(m.from)+name(m.to)+(if(m.promotion!=' ') m.promotion.lowercaseChar().toString() else "")
+    private fun scheduleAiTurn() {
+        cancelPendingAiTurn()
+        if (gameFinished || pos.white) return
+        val task = Runnable {
+            aiTurnRunnable = null
+            requestMove { playMove(it) }
+        }
+        aiTurnRunnable = task
+        postDelayed(task, 350)
     }
+
     private fun openingName(): String {
         val m=playedMoves
         fun starts(vararg seq:String)=m.size>=seq.size && m.take(seq.size)==seq.toList()
@@ -1203,218 +1286,5 @@ private class ChessView : View(AppContextHolder.context) {
         }
     }
 
-    private fun initial()=Position("rnbqkbnrpppppppp                                PPPPPPPPRNBQKBNR".toCharArray(),true,15,-1,0,1)
-    private fun inside(i:Int)=i in 0..63
-    private fun side(p:Char)=if(p==' ')0 else if(p.isUpperCase())1 else -1
-    private fun attacked(s:Position,t:Int,by:Int):Boolean {
-        for(f in 0..63){val p=s.board[f];if(side(p)!=by)continue
-            val fr=f/8;val fc=f%8;val tr=t/8;val tc=t%8;val dr=tr-fr;val dc=tc-fc
-            when(p.lowercaseChar()){
-                'p' -> if(dr== -by && kotlin.math.abs(dc)==1)return true
-                'n' -> if((kotlin.math.abs(dr)==2&&kotlin.math.abs(dc)==1)||(kotlin.math.abs(dr)==1&&kotlin.math.abs(dc)==2))return true
-                'k' -> if(kotlin.math.max(kotlin.math.abs(dr),kotlin.math.abs(dc))==1)return true
-                'b','r','q' -> {
-                    val diagonal=kotlin.math.abs(dr)==kotlin.math.abs(dc)&&dr!=0
-                    val straight=(dr==0||dc==0)&&(dr!=0||dc!=0)
-                    if((p.lowercaseChar()=='b'&&diagonal)||(p.lowercaseChar()=='r'&&straight)||(p.lowercaseChar()=='q'&&(diagonal||straight))){
-                        val sr=dr.compareTo(0);val sc=dc.compareTo(0);var rr=fr+sr;var cc=fc+sc;var clear=true
-                        while(rr!=tr||cc!=tc){if(s.board[rr*8+cc]!=' '){clear=false;break};rr+=sr;cc+=sc}
-                        if(clear)return true
-                    }
-                }
-            }
-        };return false
-    }
-    private fun inCheck(s:Position,white:Boolean=s.white):Boolean {val k=s.board.indexOf(if(white)'K' else 'k');return k>=0&&attacked(s,k,if(white)-1 else 1)}
-    private fun pseudo(s:Position):List<Move>{
-        val out=mutableListOf<Move>()
-        for(f in 0..63){val p=s.board[f];if(side(p)!=(if(s.white)1 else -1))continue
-            val r=f/8;val c=f%8;val white=s.white
-            fun add(t:Int){if(inside(t)&&side(s.board[t])!=side(p)&&s.board[t].lowercaseChar()!='k'){val promotions=if(p.lowercaseChar()=='p') ChessMoveRules.promotionChoices(t) else charArrayOf();if(promotions.isNotEmpty()){for(choice in promotions)out.add(Move(f,t,choice))}else out.add(Move(f,t))}}
-            when(p.lowercaseChar()){
-                'p'->{val d=if(white)-1 else 1;val one=(r+d)*8+c;if(inside(one)&&s.board[one]==' '){add(one);val two=(r+2*d)*8+c;if((white&&r==6)||(!white&&r==1))if(s.board[two]==' ')add(two)}
-                    for(dc in listOf(-1,1)){val rr=r+d;val cc=c+dc;if(rr in 0..7&&cc in 0..7){val t=rr*8+cc;if(side(s.board[t])== -side(p)||t==s.ep)add(t)}}}
-                'n'->{for((dr,dc) in listOf(-2 to -1,-2 to 1,-1 to -2,-1 to 2,1 to -2,1 to 2,2 to -1,2 to 1)){val rr=r+dr;val cc=c+dc;if(rr in 0..7&&cc in 0..7)add(rr*8+cc)}}
-                else->{val dirs=when(p.lowercaseChar()){'b'->listOf(-1 to -1,-1 to 1,1 to -1,1 to 1);'r'->listOf(-1 to 0,1 to 0,0 to -1,0 to 1);'q','k'->listOf(-1 to -1,-1 to 1,1 to -1,1 to 1,-1 to 0,1 to 0,0 to -1,0 to 1);else-> emptyList()}
-                    for((dr,dc) in dirs){var rr=r+dr;var cc=c+dc;while(rr in 0..7&&cc in 0..7){val t=rr*8+cc;if(side(s.board[t])==side(p))break;add(t);if(s.board[t]!=' '||p.lowercaseChar()=='k')break;rr+=dr;cc+=dc}}
-                }
-            }
-        }
-        // Castling requires the correct rook, rights, empty path and safe king path.
-        val kingSquare = if (s.white) 60 else 4
-        if (s.board[kingSquare] == if (s.white) 'K' else 'k') {
-            val enemy = if (s.white) -1 else 1
-            if (ChessMoveRules.canCastle(s.board, s.white, true, s.castle) { attacked(s, it, enemy) }) {
-                out.add(Move(kingSquare, kingSquare + 2))
-            }
-            if (ChessMoveRules.canCastle(s.board, s.white, false, s.castle) { attacked(s, it, enemy) }) {
-                out.add(Move(kingSquare, kingSquare - 2))
-            }
-        }
-        return out
-    }
-    private fun apply(s:Position,m:Move):Position {
-        val b=s.board.copyOf();val p=b[m.from];b[m.from]=' ';b[m.to]=if(m.promotion!=' ')if(s.white)m.promotion else m.promotion.lowercaseChar() else p
-        if(p.lowercaseChar()=='p'&&m.to==s.ep)b[m.to+(if(s.white)8 else -8)]=' '
-        val rights = ChessMoveRules.updateCastlingRights(s.castle, p, m.from, m.to)
-        ChessMoveRules.enPassantCaptureSquare(m.to, s.white, s.ep)?.let { capturedSquare ->
-            if (p.lowercaseChar() == 'p') b[capturedSquare] = ' '
-        }
-        if(p.lowercaseChar()=='k'&&kotlin.math.abs(m.to-m.from)==2){if(m.to>m.from){b[m.to-1]=b[m.to+1];b[m.to+1]=' '}else{b[m.to+1]=b[m.to-2];b[m.to-2]=' '}}
-        val ep=if(p.lowercaseChar()=='p'&&kotlin.math.abs(m.to-m.from)==16)(m.to+m.from)/2 else -1
-        return Position(b,!s.white,rights,ep,if(p.lowercaseChar()=='p'||s.board[m.to]!=' ')0 else s.half+1,s.full+if(!s.white)1 else 0)
-    }
-    private fun legal(s:Position):List<Move> = pseudo(s).filter{m->!inCheck(apply(s,m),s.white)}
-    private fun pieceValue(piece: Char): Int = when (piece.lowercaseChar()) {
-        'p' -> 100
-        'n' -> 320
-        'b' -> 335
-        'r' -> 500
-        'q' -> 900
-        'k' -> 20000
-        else -> 0
-    }
-
-    private fun scoreMove(s: Position, m: Move): Int {
-        val moving = s.board[m.from]
-        val target = if (moving.lowercaseChar() == 'p' && m.to == s.ep && s.board[m.to] == ' ') 'p' else s.board[m.to]
-        val captureScore = if (target == ' ') 0 else 10000 + pieceValue(target) * 10 - pieceValue(moving)
-        val promotionScore = if (m.promotion != ' ') 8000 + pieceValue(m.promotion) else 0
-        val givesCheck = inCheck(apply(s, m))
-        return captureScore + promotionScore + if (givesCheck) 500 else 0
-    }
-
-    private fun evaluate(s: Position): Int {
-        var score = 0
-        for (i in 0..63) {
-            val p = s.board[i]
-            if (p == ' ') continue
-            val sign = if (p.isUpperCase()) 1 else -1
-            val row = i / 8
-            val col = i % 8
-            val center = 7 - (kotlin.math.abs(3 - row) + kotlin.math.abs(3 - col))
-            val advance = if (p.lowercaseChar() == 'p') {
-                if (p.isUpperCase()) 6 - row else row - 1
-            } else 0
-            val positional = when (p.lowercaseChar()) {
-                'n' -> center * 7
-                'b' -> center * 4
-                'p' -> advance * 7 + center * 2
-                'q' -> center * 2
-                else -> 0
-            }
-            score += sign * (pieceValue(p) + positional)
-        }
-        return if (s.white) score else -score
-    }
-
-    private fun quiescence(s: Position, alphaStart: Int, beta: Int, remaining: Int): Int {
-        val checked = inCheck(s)
-        // Detect mate and stalemate even at the quiescence horizon.
-        val moves = legal(s)
-        if (moves.isEmpty()) return if (checked) -100000 else 0
-        if (ChessDrawRules.isAutomaticDraw(s.half, insufficientMaterial(s))) return 0
-        if (remaining <= 0 && !checked) return evaluate(s)
-        // Extend forced check evasions a little beyond the normal horizon.
-        // At the hard cap, evaluate after one legal evasion to prevent runaway checks.
-        if (remaining <= -3) return if (checked) moves.maxOf { -evaluate(apply(s, it)) } else evaluate(s)
-        var alpha = alphaStart
-        if (!checked) {
-            val standPat = evaluate(s)
-            if (standPat >= beta) return beta
-            if (standPat > alpha) alpha = standPat
-        }
-        val tactical = if (checked) moves else moves.filter {
-            s.board[it.to] != ' ' || (s.board[it.from].lowercaseChar() == 'p' && it.to == s.ep) || it.promotion != ' '
-        }
-        if (tactical.isEmpty()) return alpha
-        var best = if (checked) -1_000_000 else alpha
-        for (move in tactical.sortedByDescending { scoreMove(s, it) }) {
-            val value = -quiescence(apply(s, move), -beta, -alpha, remaining - 1)
-            if (value > best) best = value
-            if (value > alpha) alpha = value
-            if (alpha >= beta) break
-        }
-        return best
-    }
-
-    private data class SearchEntry(
-        val depth: Int,
-        val score: Int,
-        val bound: Int, // 0 exact, 1 lower bound, 2 upper bound
-        val bestMove: Move?
-    )
-
-    private val transpositionTable = LinkedHashMap<String, SearchEntry>(4096, 0.75f, true)
-    private val transpositionLimit = 120_000
-
-    private fun search(s: Position, depth: Int, alphaStart: Int, beta: Int): Int {
-        if (depth <= 0) return quiescence(s, alphaStart, beta, 5)
-        val moves = legal(s)
-        if (moves.isEmpty()) return if (inCheck(s)) -100000 - depth else 0
-        if (ChessDrawRules.isAutomaticDraw(s.half, insufficientMaterial(s))) return 0
-        val key = searchCacheKey(s)
-        val cached = transpositionTable[key]
-        var alpha = alphaStart
-        if (cached != null && cached.depth >= depth) {
-            when (cached.bound) {
-                0 -> return cached.score
-                1 -> if (cached.score >= beta) return cached.score
-                2 -> if (cached.score <= alpha) return cached.score
-            }
-        }
-        val originalAlpha = alpha
-        val ordered = if (cached?.bestMove != null) {
-            moves.sortedWith(compareByDescending<Move> { it == cached.bestMove }.thenByDescending { scoreMove(s, it) })
-        } else moves.sortedByDescending { scoreMove(s, it) }
-        var best = -1_000_000
-        var bestMove: Move? = null
-        for (move in ordered) {
-            val value = -search(apply(s, move), depth - 1, -beta, -alpha)
-            if (value > best) {
-                best = value
-                bestMove = move
-            }
-            if (value > alpha) alpha = value
-            if (alpha >= beta) break
-        }
-        val bound = when {
-            best <= originalAlpha -> 2
-            best >= beta -> 1
-            else -> 0
-        }
-        transpositionTable[key] = SearchEntry(depth, best, bound, bestMove)
-        if (transpositionTable.size > transpositionLimit) {
-            val iterator = transpositionTable.entries.iterator()
-            repeat(transpositionTable.size / 4) { if (iterator.hasNext()) { iterator.next(); iterator.remove() } }
-        }
-        return best
-    }
-
-    private fun chooseAi(s: Position): Move {
-        val moves = legal(s)
-        if (moves.isEmpty()) return Move(0, 0)
-        transpositionTable.clear()
-        var bestMove = moves.first()
-        val maxDepth = difficulty + 2
-        // Iterative deepening keeps a valid best move from each completed depth.
-        for (depth in 1..maxDepth) {
-            var iterationBest = bestMove
-            var iterationScore = -1_000_000
-            var alpha = -1_000_000
-            val ordered = if (depth == 1) moves.sortedByDescending { scoreMove(s, it) }
-                else moves.sortedWith(compareByDescending<Move> { it == bestMove }.thenByDescending { scoreMove(s, it) })
-            for (move in ordered) {
-                val value = -search(apply(s, move), depth - 1, -1_000_000, -alpha)
-                if (value > iterationScore) {
-                    iterationScore = value
-                    iterationBest = move
-                }
-                if (value > alpha) alpha = value
-            }
-            bestMove = iterationBest
-        }
-        return bestMove
-    }
 }
 private object AppContextHolder { lateinit var context: android.content.Context }

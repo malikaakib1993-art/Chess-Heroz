@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - "app/src/main/java/com/chessheroz/offline/ChessEngine.kt"
       - "app/src/main/java/com/chessheroz/offline/ChessMoveRules.kt"
       - "app/src/main/java/com/chessheroz/offline/ChessDrawRules.kt"
       - "app/src/main/java/com/chessheroz/offline/MainActivity.kt"
