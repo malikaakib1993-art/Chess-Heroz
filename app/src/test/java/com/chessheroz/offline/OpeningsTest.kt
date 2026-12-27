@@ -1,0 +1,42 @@
+package com.chessheroz.offline
+
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OpeningsTest {
+    private fun moves(line: String) = line.split(" ")
+
+    @Test fun everyLineIsLegalAndUnique() {
+        // position() throws if any move in a line is illegal.
+        Openings.all.forEach { Openings.position(it) }
+        assertEquals(Openings.all.size, Openings.all.map { it.name }.toSet().size)
+        assertEquals(Openings.all.size, Openings.all.map { it.moves }.toSet().size)
+    }
+
+    @Test fun mostSpecificNameWins() {
+        assertEquals("KING'S GAMBIT", Openings.find(moves("e2e4 e7e5 f2f4"))?.name)
+        assertEquals("KING'S GAMBIT ACCEPTED", Openings.find(moves("e2e4 e7e5 f2f4 e5f4 g1f3"))?.name)
+        assertEquals("NIMZO-INDIAN DEFENCE", Openings.find(moves("d2d4 g8f6 c2c4 e7e6 b1c3 f8b4"))?.name)
+        assertEquals("ENGLISH OPENING", Openings.find(moves("c2c4"))?.name)
+        assertNull(Openings.find(moves("a2a3 e7e5")))
+    }
+
+    @Test fun notationIsReadable() {
+        assertEquals("1. e4 e5  2. f4 exf4", Openings.notation(Openings.all.first { it.name == "KING'S GAMBIT ACCEPTED" }))
+        assertEquals("1. d4 Nf6  2. c4 e6  3. Nc3 Bb4", Openings.notation(Openings.all.first { it.name == "NIMZO-INDIAN DEFENCE" }))
+    }
+
+    @Test fun everyOpeningCanBeReachedAgainstTheBook() {
+        // The player follows a line as White; the book must be able to answer with every Black move in it.
+        for (opening in Openings.all) for (ply in 1 until opening.moves.size step 2) {
+            val played = opening.moves.subList(0, ply)
+            val replies = (0 until 400).mapNotNull { Openings.reply(played, emptySet(), Random(it)) }.toSet()
+            assertTrue("${opening.name} at $ply", opening.moves[ply] in replies)
+        }
+    }
+
+    @Test fun noBookReplyOutsideTheBook() = assertNull(Openings.reply(moves("a2a3"), emptySet()))
+}

@@ -68,7 +68,7 @@ private class Banner(val title: String, val note: String, val color: Int, val wh
 private class Floating(val value: String, val square: Int, val color: Int, val since: Long)
 
 private class ChessView : View(AppContextHolder.context) {
-    companion object { private const val TITLE = "OBSIDIAN GAMBIT"; private const val SPLASH_TIME = 3000L; private const val BANNER_TIME = 1150L; private const val POPUP_TIME = 2000L }
+    companion object { private const val TITLE = "OBSIDIAN GAMBIT"; private const val SPLASH_TIME = 3000L; private const val BANNER_TIME = 1150L; private const val POPUP_TIME = 2000L; private const val UNLOCK_TIME = 3000L; private const val PAGE_SIZE = 10 }
     private val art = GothicArt(context.resources)
     private val sounds = Sounds(context)
     private val fx = Effects()
@@ -100,9 +100,25 @@ private class ChessView : View(AppContextHolder.context) {
         0xffe5cfaa.toInt() to 0xff654638.toInt(),
         0xffd7dce5.toInt() to 0xff53657a.toInt(),
         0xffd8c8a0.toInt() to 0xff42634e.toInt(),
-        0xffa31420.toInt() to 0xff1b1415.toInt()
+        0xffa31420.toInt() to 0xff1b1415.toInt(),
+        0xffd9a441.toInt() to 0xff3a2410.toInt(),
+        0xff8d6bb8.toInt() to 0xff231733.toInt(),
+        0xff2f9a6c.toInt() to 0xff0f2219.toInt(),
+        0xff9fb4c8.toInt() to 0xff16202c.toInt()
     )
-    private val boardNames = listOf("CLASSIC", "SLATE", "FOREST", "CRIMSON")
+    private val boardNames = listOf("CLASSIC", "SLATE", "FOREST", "CRIMSON", "ROYAL GOLD", "AMETHYST", "EMERALD", "FROST")
+    /** Price in crowns; the first four boards are free. */
+    private val boardPrices = listOf(0, 0, 0, 0, 100, 150, 200, 300)
+    private var crowns = 0
+    private val unlockedOpenings = LinkedHashSet<String>()
+    private val ownedBoards = HashSet<Int>()
+    private var previewBoard = 0
+    private var openingPage = 0
+    private var openingDetail = -1
+    private var collectionNote = ""
+    private var unlockShown: Opening? = null
+    private var unlockSince = -10_000L
+    private var unlockBurst = false
     private var boardRect = RectF()
     private var buttonRects = emptyMap<String, RectF>()
     private var resultRects = emptyMap<String, RectF>()
@@ -153,11 +169,18 @@ private class ChessView : View(AppContextHolder.context) {
     private val searchExecutor = Executors.newSingleThreadExecutor()
     private var activeSearch: ChessEngine? = null
     init {
-        boardTheme = preferences.getInt("board_theme", boardPalettes.lastIndex).coerceIn(0, boardPalettes.lastIndex)
+        boardTheme = preferences.getInt("board_theme", 3).coerceIn(0, boardPalettes.lastIndex)
         difficulty = preferences.getInt("difficulty", 1).coerceIn(0, 2)
         voiceAnnouncements = preferences.getBoolean("voice_announcements", true)
         soundEffects = preferences.getBoolean("sound_effects", true)
         musicEnabled = preferences.getBoolean("music", true)
+        crowns = preferences.getInt("crowns", 0)
+        val names = Openings.all.map { it.name }.toSet()
+        unlockedOpenings.addAll(preferences.getString("unlocked_openings", "").orEmpty().split("|").filter { it in names })
+        boardPrices.forEachIndexed { index, price -> if (price == 0) ownedBoards.add(index) }
+        ownedBoards.addAll(preferences.getString("owned_boards", "").orEmpty().split(",").mapNotNull { it.toIntOrNull() })
+        if (boardTheme !in ownedBoards) boardTheme = 3
+        previewBoard = boardTheme
         sounds.effectsOn = soundEffects
         sounds.musicOn = musicEnabled
         selectedAvatar = if (preferences.getString("selected_avatar", "") in listOf(GothicArt.KING, "NATALIA")) GothicArt.KING else GothicArt.QUEEN
@@ -240,6 +263,9 @@ private class ChessView : View(AppContextHolder.context) {
             .putBoolean("voice_announcements", voiceAnnouncements)
             .putBoolean("sound_effects", soundEffects)
             .putBoolean("music", musicEnabled)
+            .putInt("crowns", crowns)
+            .putString("unlocked_openings", unlockedOpenings.joinToString("|"))
+            .putString("owned_boards", ownedBoards.sorted().joinToString(","))
             .putString("selected_avatar", selectedAvatar)
             .apply()
     }
@@ -248,8 +274,17 @@ private class ChessView : View(AppContextHolder.context) {
         val name = openingName()
         if (name.isNotEmpty() && name != announcedOpening) {
             announcedOpening = name
-            openingPopup = name
-            openingSince = SystemClock.uptimeMillis() + 350L
+            val opening = Openings.find(playedMoves)
+            if (opening != null && unlockedOpenings.add(name)) {
+                crowns += opening.reward
+                savePreferences()
+                unlockShown = opening
+                unlockSince = SystemClock.uptimeMillis() + 450L
+                unlockBurst = false
+            } else {
+                openingPopup = name
+                openingSince = SystemClock.uptimeMillis() + 350L
+            }
             if (voiceAnnouncements && speechReady) speech.speak(name.lowercase().replaceFirstChar { it.uppercase() }, TextToSpeech.QUEUE_FLUSH, null, "opening-$name")
         }
     }
@@ -274,7 +309,7 @@ private class ChessView : View(AppContextHolder.context) {
         val delay = when {
             fade < 1f || fx.active || banner != null || floating.isNotEmpty() || screen == "SPLASH" -> 16L
             screen != "BOARD" || promotionMove != null -> 33L
-            now - openingSince < POPUP_TIME || now - slashSince < 400L || now - typedSince < typedMessage.length * 22L -> 16L
+            unlockShown != null || now - openingSince < POPUP_TIME || now - slashSince < 400L || now - typedSince < typedMessage.length * 22L -> 16L
             hintMove != null && now - selectedAt < 6000L -> 33L
             gameFinished || isThinking() || inCheckNow() || now - selectedAt < 250L || now - shakeStart < 350L -> 33L
             else -> 0L
@@ -405,7 +440,7 @@ private class ChessView : View(AppContextHolder.context) {
         }
         drawImpact(c, cell, ::squareX, ::squareY)
         val showResult = gameFinished && now >= resultSince
-        if (!showResult) fx.draw(c, now)
+        if (!showResult && !unlockBurst) fx.draw(c, now)
         drawSlash(c, cell, now, ::squareX, ::squareY)
         drawFloating(c, cell, now, ::squareX, ::squareY)
         c.restore()
@@ -426,6 +461,7 @@ private class ChessView : View(AppContextHolder.context) {
         resultRects = emptyMap()
         if (showResult) drawResult(c, w, h, now)
         if (!showResult) drawBanner(c, w, now)
+        drawUnlock(c, w, now)
         if (promotionMove != null) drawPromotion(c, w, now) else promotionRects = emptyMap()
         if (gameIntroProgress < 1f) drawGameIntro(c, w, h, now)
     }
@@ -541,6 +577,47 @@ private class ChessView : View(AppContextHolder.context) {
             art.label(c, f.value, x + size * .06f, y + size * .06f, size, withAlpha(GothicArt.INK, alpha), heading = true)
             art.label(c, f.value, x, y, size, withAlpha(f.color, alpha), heading = true)
         }
+    }
+
+    /** Shown the first time an opening is played: the lock bursts and crowns are paid. */
+    private fun drawUnlock(c: Canvas, w: Float, now: Long) {
+        val opening = unlockShown ?: return
+        val age = now - unlockSince
+        if (age < 0L) return
+        if (age >= UNLOCK_TIME) { unlockShown = null; unlockBurst = false; return }
+        val show = minOf(easeOut(age / 260f), easeOut((UNLOCK_TIME - age) / 260f))
+        val cx = w / 2f; val cy = boardRect.centerY()
+        bg.style = Paint.Style.FILL
+        bg.color = withAlpha(GothicArt.INK, .70f * show)
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bg)
+        val open = easeOut((age - 650L) / 350f)
+        val top = cy - w * .17f
+        if (open > 0f) for (ray in 0 until 14) {
+            val angle = Math.toRadians(ray * 360.0 / 14 + now / 45.0)
+            fun px(turn: Double) = cx + kotlin.math.cos(angle + turn).toFloat() * w * .75f * open
+            fun py(turn: Double) = top + kotlin.math.sin(angle + turn).toFloat() * w * .75f * open
+            bg.color = withAlpha(GothicArt.GLOW, .13f * show)
+            c.drawPath(Path().apply { moveTo(cx, top); lineTo(px(-.10), py(-.10)); lineTo(px(.10), py(.10)); close() }, bg)
+        }
+        val panel = RectF(w * .10f, cy - w * .10f, w * .90f, cy + w * .27f)
+        c.save()
+        c.scale(1f, show.coerceAtLeast(.02f), cx, cy)
+        art.panel(c, panel, w, solid = true)
+        art.label(c, "OPENING UNLOCKED", cx, cy + w * .055f, w * .032f, GothicArt.GOLD, bold = true)
+        art.label(c, opening.name, cx, cy + w * .125f, w * .066f, GothicArt.GLOW, w * .70f, heading = true, metal = true)
+        val paid = (opening.reward * easeOut((age - 900L) / 600f)).toInt()
+        art.crown(c, cx - w * .085f, cy + w * .195f, w * .032f)
+        art.label(c, "+$paid", cx + w * .04f, cy + w * .213f, w * .056f, GothicArt.IVORY, heading = true)
+        c.restore()
+        val shake = if (age in 250L..650L) kotlin.math.sin(age / 18.0).toFloat() * w * .010f else 0f
+        art.lock(c, cx + shake, top, w * .085f * show, open)
+        if (!unlockBurst && age > 650L) {
+            unlockBurst = true
+            sounds.play("unlock")
+            fx.burst(cx, top, w * .11f, intArrayOf(GothicArt.GLOW, GothicArt.GOLD, GothicArt.IVORY), 46, Effects.Kind.STAR, 5f, 3f)
+            fx.burst(cx, top, w * .11f, intArrayOf(0xffa86524.toInt(), GothicArt.CRIMSON), 16, Effects.Kind.SHARD, 4f, 7f)
+        }
+        if (unlockBurst) fx.draw(c, now)
     }
 
     private fun drawPromotion(c: Canvas, w: Float, now: Long) {
@@ -706,6 +783,13 @@ private class ChessView : View(AppContextHolder.context) {
         pressX = -1f; pressY = -1f
         invalidate()
         if (screen == "SPLASH") { screen = "HOME"; fx.clear(); startAvatarIntro(); return true }
+        if (screen == "BOARD" && unlockShown != null && SystemClock.uptimeMillis() > unlockSince) {
+            // A tap skips the reward card and lets the game go on.
+            unlockShown = null; unlockBurst = false
+            if (!pos.white && activeSearch == null) scheduleAiTurn()
+            return true
+        }
+        if (screen == "COLLECTION" && openingDetail >= 0) { openingDetail = -1; sounds.play("click"); return true }
         promotionMove?.let { move ->
             val choice = promotionRects.entries.firstOrNull { it.value.contains(e.x, e.y) }?.key
             promotionMove = null
@@ -717,6 +801,7 @@ private class ChessView : View(AppContextHolder.context) {
             homeRects.forEach { (name, rect) ->
                 if (rect.contains(e.x, e.y)) {
                     sounds.play("click")
+                    if (name.startsWith("OPENING_")) openingDetail = name.removePrefix("OPENING_").toInt()
                     when (name) {
                         "PLAY NOW" -> { resetGame(); screen = "BOARD"; startGameIntro() }
                         "CONTINUE" -> { screen = "BOARD"; scheduleAiTurn() }
@@ -725,14 +810,28 @@ private class ChessView : View(AppContextHolder.context) {
                         "PRACTICE_LEVEL_1" -> { difficulty = 1; savePreferences() }
                         "PRACTICE_LEVEL_2" -> { difficulty = 2; savePreferences() }
                         "START_PRACTICE" -> { resetGame(); screen = "BOARD"; startGameIntro() }
-                        "COLLECTION" -> screen = "COLLECTION"
+                        "COLLECTION" -> { screen = "COLLECTION"; previewBoard = boardTheme; collectionNote = "" }
                         "SETTINGS" -> screen = "SETTINGS"
                         "BACK" -> { screen = "HOME"; startAvatarIntro() }
                         "TAB_BOARDS" -> collectionTab = "BOARDS"
                         "TAB_AVATARS" -> collectionTab = "AVATARS"
                         "AVATAR_LYRA" -> { selectedAvatar = GothicArt.QUEEN; savePreferences(); startAvatarIntro() }
                         "AVATAR_ORION" -> { selectedAvatar = GothicArt.KING; savePreferences(); startAvatarIntro() }
-                        "BOARD THEME" -> { boardTheme = (boardTheme + 1) % boardPalettes.size; savePreferences() }
+                        "BOARD THEME" -> {
+                            previewBoard = (previewBoard + 1) % boardPalettes.size
+                            collectionNote = ""
+                            if (previewBoard in ownedBoards) { boardTheme = previewBoard; savePreferences() }
+                        }
+                        "BUY_BOARD" -> if (crowns >= boardPrices[previewBoard]) {
+                            crowns -= boardPrices[previewBoard]
+                            ownedBoards.add(previewBoard)
+                            boardTheme = previewBoard
+                            savePreferences()
+                            sounds.play("unlock")
+                        } else collectionNote = "${boardPrices[previewBoard] - crowns} MORE CROWNS NEEDED  •  PLAY NEW OPENINGS"
+                        "TAB_OPENINGS" -> collectionTab = "OPENINGS"
+                        "PAGE_BACK" -> openingPage = (openingPage - 1).coerceAtLeast(0)
+                        "PAGE_NEXT" -> openingPage = (openingPage + 1).coerceAtMost((Openings.all.size - 1) / PAGE_SIZE)
                         "DIFFICULTY" -> { difficulty = (difficulty + 1) % 3; savePreferences() }
                         "VOICE" -> { voiceAnnouncements = !voiceAnnouncements; savePreferences() }
                         "SOUND" -> { soundEffects = !soundEffects; sounds.effectsOn = soundEffects; savePreferences(); sounds.play("move") }
@@ -833,6 +932,49 @@ private class ChessView : View(AppContextHolder.context) {
         invalidate(); return true
     }
 
+    private fun drawOpeningList(c: Canvas, w: Float, h: Float, now: Long, rects: MutableMap<String, RectF>) {
+        val first = openingPage * PAGE_SIZE
+        for (slot in 0 until PAGE_SIZE) {
+            val index = first + slot
+            val opening = Openings.all.getOrNull(index) ?: break
+            val open = opening.name in unlockedOpenings
+            val x = w * (.05f + slot % 2 * .46f); val y = h * (.272f + slot / 2 * .099f)
+            val r = RectF(x, y, x + w * .44f, y + h * .088f)
+            rects["OPENING_$index"] = r
+            art.panel(c, r, w, active = open)
+            if (open) art.crown(c, r.left + w * .055f, r.centerY(), w * .026f) else art.lock(c, r.left + w * .055f, r.centerY(), w * .030f, 0f)
+            art.label(c, opening.name, r.left + w * .10f, r.centerY() - h * .002f, w * .030f, if (open) GothicArt.IVORY else GothicArt.MUTED, r.width() - w * .125f, bold = true, left = true)
+            art.label(c, if (open) "UNLOCKED" else "+${opening.reward} CROWNS", r.left + w * .10f, r.centerY() + h * .020f, w * .023f, if (open) GothicArt.GLOW else GothicArt.GOLD, left = true)
+        }
+        val pages = (Openings.all.size - 1) / PAGE_SIZE + 1
+        for ((name, title, x) in listOf(Triple("PAGE_BACK", "PREVIOUS", .05f), Triple("PAGE_NEXT", "NEXT", .67f))) {
+            val r = RectF(w * x, h * .782f, w * (x + .28f), h * .832f)
+            rects[name] = r
+            art.button(c, r, title, w, now, false, isPressed(r), .028f, gems = false)
+        }
+        art.label(c, "${openingPage + 1} / $pages", w / 2f, h * .812f, w * .036f, GothicArt.IVORY, bold = true)
+    }
+
+    /** Shows how to reach an opening: its moves and the resulting position. */
+    private fun drawOpeningDetail(c: Canvas, w: Float, h: Float) {
+        val opening = Openings.all.getOrNull(openingDetail) ?: return
+        bg.style = Paint.Style.FILL
+        bg.color = withAlpha(GothicArt.INK, .82f)
+        c.drawRect(0f, 0f, w, h, bg)
+        val top = h * .5f - w * .62f
+        art.panel(c, RectF(w * .06f, top, w * .94f, top + w * 1.24f), w, solid = true)
+        art.label(c, opening.name, w / 2f, top + w * .12f, w * .062f, GothicArt.GLOW, w * .78f, heading = true, metal = true)
+        val size = w * .68f; val left = w * .16f; val y = top + w * .19f; val cell = size / 8f
+        art.boardFrame(c, RectF(left, y, left + size, y + size), w * .7f)
+        art.board(c, left, y, size, boardPalettes[boardTheme])
+        val position = Openings.position(opening)
+        for (i in 0..63) if (position.board[i] != ' ') art.piece(c, left + (i % 8 + .5f) * cell, y + (i / 8 + .5f) * cell, cell * .42f, position.board[i])
+        art.label(c, Openings.notation(opening), w / 2f, y + size + w * .105f, w * .038f, GothicArt.IVORY, w * .78f, bold = true)
+        val open = opening.name in unlockedOpenings
+        art.label(c, if (open) "UNLOCKED" else "PLAY THESE MOVES TO UNLOCK  •  +${opening.reward} CROWNS", w / 2f, y + size + w * .165f, w * .028f, GothicArt.GOLD, w * .78f, bold = true)
+        art.label(c, "TAP TO CLOSE", w / 2f, y + size + w * .235f, w * .025f, GothicArt.MUTED)
+    }
+
     private fun drawMenuScreen(c: Canvas, w: Float, h: Float, now: Long) {
         val home = screen == "HOME"
         art.background(c, width, height, now, if (home) 0f else .62f, true, if (home) GothicArt.Scene.HOME else GothicArt.Scene.MATCH)
@@ -905,21 +1047,26 @@ private class ChessView : View(AppContextHolder.context) {
                 item("BACK", "BACK TO HOME", back, 4, size = .034f)
             }
             "COLLECTION" -> {
-                heading("COLLECTION", "BOARDS AND RULERS")
-                listOf("BOARDS" to "BOARDS", "AVATARS" to "RULERS").forEachIndexed { index, (tab, title) ->
-                    val x = w * (if (index == 0) .08f else .51f)
-                    item("TAB_$tab", title, RectF(x, h * .19f, x + w * .41f, h * .25f), index, collectionTab == tab, .034f)
+                heading("COLLECTION", "${unlockedOpenings.size} OF ${Openings.all.size} OPENINGS UNLOCKED")
+                art.crown(c, w * .84f, h * .045f, w * .026f)
+                art.label(c, crowns.toString(), w * .92f, h * .045f + w * .014f, w * .040f, GothicArt.IVORY, w * .10f, bold = true)
+                listOf("BOARDS" to "BOARDS", "AVATARS" to "RULERS", "OPENINGS" to "OPENINGS").forEachIndexed { index, (tab, title) ->
+                    val x = w * (.05f + index * .305f)
+                    rects["TAB_$tab"] = RectF(x, h * .19f, x + w * .29f, h * .245f).also { art.button(c, it, title, w, now, collectionTab == tab, isPressed(it), .030f, gems = false) }
                 }
-                if (collectionTab == "BOARDS") {
+                if (collectionTab == "OPENINGS") drawOpeningList(c, w, h, now, rects) else if (collectionTab == "BOARDS") {
                     val size = w * .56f; val x = (w - size) / 2f; val y = h * .31f; val cell = size / 4f
                     art.boardFrame(c, RectF(x, y, x + size, y + size), w)
                     for (i in 0..15) {
                         val light = (i / 4 + i % 4) % 2 == 0
-                        art.square(c, x + i % 4 * cell, y + i / 4 * cell, cell, if (light) boardPalettes[boardTheme].first else boardPalettes[boardTheme].second, light)
+                        art.square(c, x + i % 4 * cell, y + i / 4 * cell, cell, if (light) boardPalettes[previewBoard].first else boardPalettes[previewBoard].second, light)
                     }
                     "qkbnQKBN".forEachIndexed { i, p -> art.piece(c, x + (i % 4 + .5f) * cell, y + ((if (i < 4) 0 else 3) + .5f) * cell, cell * .42f, p) }
-                    item("BOARD THEME", boardNames[boardTheme] + "  •  CHANGE", RectF(w * .11f, h * .64f, w * .89f, h * .715f), 2, true)
-                    art.label(c, "${boardTheme + 1} OF ${boardPalettes.size}", w / 2f, h * .755f, w * .03f, GothicArt.MUTED)
+                    val owned = previewBoard in ownedBoards
+                    if (!owned) art.lock(c, w / 2f, y + size / 2f, w * .075f, 0f)
+                    item("BOARD THEME", boardNames[previewBoard] + "  •  NEXT", RectF(w * .11f, h * .615f, w * .89f, h * .685f), 2, owned)
+                    if (!owned) item("BUY_BOARD", "UNLOCK  •  ${boardPrices[previewBoard]} CROWNS", RectF(w * .11f, h * .70f, w * .89f, h * .77f), 3, crowns >= boardPrices[previewBoard])
+                    art.label(c, collectionNote.ifEmpty { "${previewBoard + 1} OF ${boardPalettes.size}" + if (owned) "  •  IN USE" else "" }, w / 2f, h * (if (owned) .725f else .81f), w * .028f, if (collectionNote.isEmpty()) GothicArt.MUTED else GothicArt.GLOW, w * .9f)
                 } else listOf(GothicArt.QUEEN to "The Crimson Queen", GothicArt.KING to "The Shadow King").forEachIndexed { index, (name, note) ->
                     val x = w * (if (index == 0) .07f else .52f)
                     val r = RectF(x, h * .32f, x + w * .41f, h * .64f)
@@ -931,6 +1078,7 @@ private class ChessView : View(AppContextHolder.context) {
                     art.label(c, if (selectedAvatar == name) "SELECTED" else "SELECT", r.centerX(), h * .62f, w * .028f, GothicArt.GOLD, bold = true)
                 }
                 item("BACK", "BACK TO HOME", back, 3, size = .034f)
+                if (openingDetail >= 0) drawOpeningDetail(c, w, h)
             }
             else -> {
                 heading("SETTINGS", "CHANGES ARE SAVED AUTOMATICALLY")
@@ -1094,6 +1242,7 @@ private class ChessView : View(AppContextHolder.context) {
         floating.clear()
         slashSince = -10_000L; openingSince = -10_000L
         hintMove = null; promotionMove = null
+        unlockShown = null; unlockBurst = false
         comment = ""
     }
 
@@ -1125,6 +1274,7 @@ private class ChessView : View(AppContextHolder.context) {
     /** Returns false when the app itself should handle Back (already on the home screen). */
     fun handleBack(): Boolean {
         if (screen == "HOME" || screen == "SPLASH") return false
+        if (openingDetail >= 0) { openingDetail = -1; invalidate(); return true }
         if (promotionMove != null) { promotionMove = null; selected = -1; targets = emptyList(); invalidate(); return true }
         goHome()
         return true
@@ -1209,34 +1359,15 @@ private class ChessView : View(AppContextHolder.context) {
         if (gameFinished || pos.white) return
         val task = Runnable {
             aiTurnRunnable = null
-            requestMove { playMove(it) }
+            val book = Openings.reply(playedMoves, unlockedOpenings)?.let { name -> ChessRules.legal(pos).firstOrNull { ChessRules.uci(it) == name } }
+            if (book != null) playMove(book) else requestMove { playMove(it) }
         }
         aiTurnRunnable = task
         // Leave time for the player's own effects before the reply starts.
-        postDelayed(task, if (pendingBanner != null) 1450L else if (capturedPiece != ' ') 750L else 400L)
+        postDelayed(task, if (unlockShown != null) UNLOCK_TIME + 500L else if (pendingBanner != null) 1450L else if (capturedPiece != ' ') 750L else 400L)
     }
 
-    private fun openingName(): String {
-        val m=playedMoves
-        fun starts(vararg seq:String)=m.size>=seq.size && m.take(seq.size)==seq.toList()
-        return when {
-            starts("e2e4","e7e5","f2f4") -> "KING'S GAMBIT"
-            starts("e2e4","e7e5","g1f3","b8c6","f1b5") -> "RUY LOPEZ"
-            starts("e2e4","e7e5","g1f3","b8c6","f1c4") -> "ITALIAN GAME"
-            starts("e2e4","e7e6") -> "FRENCH DEFENCE"
-            starts("e2e4","c7c5") -> "SICILIAN DEFENCE"
-            starts("e2e4","c7c6") -> "CARO-KANN DEFENCE"
-            starts("d2d4","g8f6","c2c4","e7e6","b1c3","f8b4") -> "NIMZO-INDIAN DEFENCE"
-            starts("d2d4","g8f6","c2c4","g7g6","b1c3","f8g7") -> "KING'S INDIAN DEFENCE"
-            starts("d2d4","g8f6","c2c4","e7e6","g1f3","b7b6") -> "QUEEN'S INDIAN DEFENCE"
-            starts("d2d4","d7d5","c2c4") -> "QUEEN'S GAMBIT"
-            starts("d2d4","g8f6") -> "INDIAN DEFENCE"
-            starts("c2c4") -> "ENGLISH OPENING"
-            starts("g1f3") -> "RETI OPENING"
-            starts("e2e4","e7e5") -> "OPEN GAME"
-            else -> ""
-        }
-    }
+    private fun openingName(): String = Openings.find(playedMoves)?.name.orEmpty()
 
 }
 private object AppContextHolder { lateinit var context: android.content.Context }

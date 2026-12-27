@@ -28,3 +28,6 @@ Dark gothic theme in crimson, black and gold. The eight scenes and characters in
 All sounds and both music loops in `res/raw` were synthesised for this project and are played by `Sounds.kt`; music and effects have separate switches in Settings, and music stops when the app is not on screen.
 The display title is the `TITLE` constant in `MainActivity.kt`; the rulers are the queen LYRA and the king ORION.
 Move effects: versus intro, opening-name popup, check and checkmate bands, tactic names (`ChessTactics.kt`: fork, pin, discovered and double check), recapture blades, floating points, ruler comments, a lit hint path, an animated promotion picker, and victory, grand victory and defeat scenes. The board stops redrawing when nothing moves.
+
+## Openings and crowns
+`Openings.kt` holds the named openings. Reaching one for the first time in a match unlocks it and pays crowns (10, 20 or 40 by length), which buy extra boards in Collection. The Openings tab shows each line's moves and position. The computer answers from the same list while the game is in book, favouring lines that are still locked.

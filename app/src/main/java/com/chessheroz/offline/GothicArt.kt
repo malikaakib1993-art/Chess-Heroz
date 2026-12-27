@@ -184,6 +184,40 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         c.drawPath(Path().apply { moveTo(x, y - s * .75f); lineTo(x - s * .5f, y - s * .05f); lineTo(x - s * .12f, y - s * .2f); close() }, p)
     }
 
+    /** Crown icon, the game's reward currency. */
+    fun crown(c: Canvas, x: Float, y: Float, s: Float) {
+        p.style = Paint.Style.FILL
+        p.shader = LinearGradient(x, y - s, x, y + s, intArrayOf(0xfffff0b8.toInt(), 0xffe9ae4a.toInt(), 0xff9a5a1c.toInt()), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+        c.drawPath(Path().apply {
+            moveTo(x - s * .82f, y + s * .45f); lineTo(x - s, y - s * .5f); lineTo(x - s * .45f, y - s * .02f); lineTo(x, y - s * .85f)
+            lineTo(x + s * .45f, y - s * .02f); lineTo(x + s, y - s * .5f); lineTo(x + s * .82f, y + s * .45f); close()
+        }, p)
+        c.drawRect(x - s * .82f, y + s * .56f, x + s * .82f, y + s * .78f, p)
+        p.shader = null
+        gem(c, x, y + s * .12f, s * .20f)
+    }
+
+    /** Padlock; [open] runs from 0 (closed) to 1 (shackle raised). */
+    fun lock(c: Canvas, x: Float, y: Float, s: Float, open: Float) {
+        if (s < 1f) return
+        val body = RectF(x - s * .72f, y - s * .10f, x + s * .72f, y + s)
+        val lift = s * .42f * open
+        c.save()
+        c.rotate(-24f * open, x + s * .44f, y)
+        p.style = Paint.Style.STROKE; p.strokeWidth = s * .22f; p.shader = null; p.color = 0xff9c8a78.toInt()
+        c.drawPath(Path().apply {
+            moveTo(x - s * .44f, y + s * .05f - lift); lineTo(x - s * .44f, y - s * .42f - lift)
+            cubicTo(x - s * .44f, y - s * 1.12f - lift, x + s * .44f, y - s * 1.12f - lift, x + s * .44f, y - s * .42f - lift); lineTo(x + s * .44f, y + s * .05f - lift)
+        }, p)
+        c.restore()
+        p.style = Paint.Style.FILL
+        p.shader = goldEdge(body); c.drawRoundRect(body, s * .18f, s * .18f, p)
+        p.shader = LinearGradient(0f, body.top, 0f, body.bottom, 0xff3b2a28.toInt(), 0xff120a0a.toInt(), Shader.TileMode.CLAMP)
+        c.drawRoundRect(RectF(body.left + s * .10f, body.top + s * .10f, body.right - s * .10f, body.bottom - s * .10f), s * .12f, s * .12f, p)
+        p.shader = null
+        gem(c, x, y + s * .45f, s * .22f)
+    }
+
     /** The large pointed PLAY button. */
     fun playButton(c: Canvas, r: RectF, value: String, w: Float, now: Long, pressed: Boolean) {
         c.save()

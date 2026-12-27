@@ -14,7 +14,7 @@ internal class Sounds(private val context: Context) {
     private val effects = mapOf(
         "move" to R.raw.move, "capture" to R.raw.capture, "recapture" to R.raw.recapture, "check" to R.raw.check,
         "castle" to R.raw.castle, "promotion" to R.raw.promotion, "banner" to R.raw.banner, "click" to R.raw.click,
-        "victory" to R.raw.victory, "defeat" to R.raw.defeat, "draw" to R.raw.draw
+        "victory" to R.raw.victory, "defeat" to R.raw.defeat, "draw" to R.raw.draw, "unlock" to R.raw.unlock
     ).mapValues { (_, id) -> try { pool.load(context, id, 1) } catch (_: Exception) { 0 } }
     private var player: MediaPlayer? = null
     private var track = 0
