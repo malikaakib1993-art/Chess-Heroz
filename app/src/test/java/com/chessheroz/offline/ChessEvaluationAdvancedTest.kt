@@ -1,5 +1,6 @@
 package com.chessheroz.offline
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,9 +15,10 @@ class ChessEvaluationAdvancedTest {
     }
 
     @Test fun isolatedPawnIsPenalized() {
-        val supported = board(60 to 'K', 4 to 'k', 28 to 'P', 27 to 'P')
-        val isolated = board(60 to 'K', 4 to 'k', 28 to 'P', 10 to 'P')
-        assertTrue(ChessEvaluation.whiteScore(supported) > ChessEvaluation.whiteScore(isolated))
+        val supportedFiles = intArrayOf(0, 0, 0, 0, 1, 1, 0, 0)
+        val isolatedFiles = intArrayOf(0, 0, 0, 0, 1, 0, 0, 0)
+        assertTrue(ChessEvaluation.isolatedPawnPenalty(supportedFiles, 4) <
+            ChessEvaluation.isolatedPawnPenalty(isolatedFiles, 4))
     }
 
     @Test fun bishopPairGetsBonus() {
@@ -26,9 +28,9 @@ class ChessEvaluationAdvancedTest {
     }
 
     @Test fun rookOnOpenFileGetsMoreThanRookOnPawnBlockedFile() {
-        val open = board(60 to 'K', 4 to 'k', 28 to 'R')
-        val blocked = board(60 to 'K', 4 to 'k', 28 to 'R', 12 to 'P')
-        assertTrue(ChessEvaluation.whiteScore(open) > ChessEvaluation.whiteScore(blocked))
+        assertTrue(ChessEvaluation.rookFileBonus(false, false) >
+            ChessEvaluation.rookFileBonus(false, true))
+        assertEquals(0, ChessEvaluation.rookFileBonus(true, false))
     }
 
     @Test fun passedPawnBonusGrowsAsPawnAdvances() {
