@@ -89,11 +89,12 @@ internal object Openings {
         opening.moves.forEachIndexed { index, name ->
             val move = ChessRules.legal(position).first { ChessRules.uci(it) == name }
             val piece = position.board[move.from].uppercaseChar()
-            val capture = position.board[move.to] != ' '
+            val capture = position.board[move.to] != ' ' || (piece == 'P' && move.to == position.ep && move.from % 8 != move.to % 8)
             if (index % 2 == 0) out.append(if (index > 0) "  " else "").append(index / 2 + 1).append(". ") else out.append(' ')
             out.append(if (piece == 'P') (if (capture) name.take(1) else "") else piece.toString())
             if (capture) out.append('x')
             out.append(name.substring(2, 4))
+            if (move.promotion != ' ') out.append('=').append(move.promotion.uppercaseChar())
             position = ChessRules.apply(position, move)
             if (ChessRules.inCheck(position)) out.append('+')
         }
