@@ -1256,6 +1256,7 @@ private class ChessView : View(AppContextHolder.context) {
         // Detect mate and stalemate even at the quiescence horizon.
         val moves = legal(s)
         if (moves.isEmpty()) return if (checked) -100000 else 0
+        if (ChessDrawRules.isAutomaticDraw(s.half, insufficientMaterial(s))) return 0
         if (remaining <= 0 && !checked) return evaluate(s)
         // Extend forced check evasions a little beyond the normal horizon.
         // At the hard cap, evaluate after one legal evasion to prevent runaway checks.
@@ -1292,6 +1293,9 @@ private class ChessView : View(AppContextHolder.context) {
 
     private fun search(s: Position, depth: Int, alphaStart: Int, beta: Int): Int {
         if (depth <= 0) return quiescence(s, alphaStart, beta, 5)
+        val moves = legal(s)
+        if (moves.isEmpty()) return if (inCheck(s)) -100000 - depth else 0
+        if (ChessDrawRules.isAutomaticDraw(s.half, insufficientMaterial(s))) return 0
         val key = searchCacheKey(s)
         val cached = transpositionTable[key]
         var alpha = alphaStart
@@ -1303,8 +1307,6 @@ private class ChessView : View(AppContextHolder.context) {
             }
         }
         val originalAlpha = alpha
-        val moves = legal(s)
-        if (moves.isEmpty()) return if (inCheck(s)) -100000 - depth else 0
         val ordered = if (cached?.bestMove != null) {
             moves.sortedWith(compareByDescending<Move> { it == cached.bestMove }.thenByDescending { scoreMove(s, it) })
         } else moves.sortedByDescending { scoreMove(s, it) }
