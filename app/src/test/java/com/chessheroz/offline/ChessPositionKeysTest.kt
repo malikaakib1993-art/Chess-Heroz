@@ -20,6 +20,12 @@ class ChessPositionKeysTest {
         assertNotEquals(base, ChessPositionKeys.repetition(board, true, 15, 20))
     }
 
+    @Test fun enPassantTargetOnlyChangesIdentityWhenLegalCaptureExists() {
+        assertEquals(-1, ChessPositionKeys.effectiveEnPassantSquare(20, false))
+        assertEquals(20, ChessPositionKeys.effectiveEnPassantSquare(20, true))
+        assertEquals(-1, ChessPositionKeys.effectiveEnPassantSquare(-1, true))
+    }
+
     @Test fun searchKeyIncludesHalfMoveClock() {
         val beforeDrawClaim = ChessPositionKeys.search(board, true, 15, -1, 99)
         val claimable = ChessPositionKeys.search(board, true, 15, -1, 100)
