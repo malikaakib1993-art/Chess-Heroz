@@ -22,6 +22,36 @@ class ChessTacticsTest {
         assertEquals("DOUBLE CHECK", play("....k.../......../......../......../....N.../......../......../....R.K.", "e4f6"))
     @Test fun pinAgainstKing() =
         assertEquals("PIN", play("....k.../......../..n...../......../......../......../......../.....BK.", "f1b5"))
+    @Test fun attackGeometryHandlesKnightsPawnsAndKings() {
+        val board = CharArray(64)
+        board[27] = 'N'
+        assertEquals(true, ChessTactics.attacksFrom(board, 27, 10))
+        assertEquals(true, ChessTactics.attacksFrom(board, 27, 12))
+        assertEquals(false, ChessTactics.attacksFrom(board, 27, 11))
+        board[27] = 'P'
+        assertEquals(true, ChessTactics.attacksFrom(board, 27, 18))
+        assertEquals(false, ChessTactics.attacksFrom(board, 27, 34))
+        board[27] = 'k'
+        assertEquals(true, ChessTactics.attacksFrom(board, 27, 18))
+        assertEquals(false, ChessTactics.attacksFrom(board, 27, 9))
+    }
+
+    @Test fun slidingAttacksStopAtBlockingPieces() {
+        val board = CharArray(64)
+        board[56] = 'R'
+        assertEquals(true, ChessTactics.attacksFrom(board, 56, 0))
+        board[24] = 'P'
+        assertEquals(false, ChessTactics.attacksFrom(board, 56, 0))
+        assertEquals(true, ChessTactics.attacksFrom(board, 56, 16))
+        assertEquals(false, ChessTactics.attacksFrom(board, 56, 57))
+    }
+
+    @Test fun attackGeometryRejectsInvalidIndicesAndMalformedBoards() {
+        assertEquals(false, ChessTactics.attacksFrom(CharArray(63), 0, 1))
+        assertEquals(false, ChessTactics.attacksFrom(CharArray(64), -1, 1))
+        assertEquals(false, ChessTactics.attacksFrom(CharArray(64), 0, 64))
+    }
+
     @Test fun quietMoveHasNoName() =
         assertNull(play("....k.../......../......../......../......../......../....P.../....K...", "e2e4"))
 }
