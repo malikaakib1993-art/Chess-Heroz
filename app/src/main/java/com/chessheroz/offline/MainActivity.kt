@@ -277,7 +277,7 @@ private class ChessView : View(context = AppContextHolder.context) {
             val queenRight = if (s.white) 2 else 8
             if ((s.castle and kingRight) != 0 &&
                 s.board[kingSquare + 1] == ' ' && s.board[kingSquare + 2] == ' ' &&
-                side(s.board[kingSquare + 3]) == if (s.white) 1 else -1 && s.board[kingSquare + 3].lowercaseChar() == 'r' &&
+                side(s.board[kingSquare + 3]) == (if (s.white) 1 else -1) && s.board[kingSquare + 3].lowercaseChar() == 'r' &&
                 !attacked(s, kingSquare, enemy) &&
                 !attacked(s, kingSquare + 1, enemy) &&
                 !attacked(s, kingSquare + 2, enemy)) {
@@ -286,7 +286,7 @@ private class ChessView : View(context = AppContextHolder.context) {
             if ((s.castle and queenRight) != 0 &&
                 s.board[kingSquare - 1] == ' ' && s.board[kingSquare - 2] == ' ' &&
                 s.board[kingSquare - 3] == ' ' &&
-                side(s.board[kingSquare - 4]) == if (s.white) 1 else -1 && s.board[kingSquare - 4].lowercaseChar() == 'r' &&
+                side(s.board[kingSquare - 4]) == (if (s.white) 1 else -1) && s.board[kingSquare - 4].lowercaseChar() == 'r' &&
                 !attacked(s, kingSquare, enemy) &&
                 !attacked(s, kingSquare - 1, enemy) &&
                 !attacked(s, kingSquare - 2, enemy)) {
