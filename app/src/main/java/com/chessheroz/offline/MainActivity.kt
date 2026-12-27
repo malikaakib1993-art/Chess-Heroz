@@ -1240,10 +1240,13 @@ private class ChessView : View(AppContextHolder.context) {
 
     private fun quiescence(s: Position, alphaStart: Int, beta: Int, remaining: Int): Int {
         val checked = inCheck(s)
-        if (remaining <= 0 && !checked) return evaluate(s)
+        // Detect mate and stalemate even at the quiescence horizon.
         val moves = legal(s)
         if (moves.isEmpty()) return if (checked) -100000 else 0
-        if (remaining <= 0) return evaluate(s)
+        if (remaining <= 0 && !checked) return evaluate(s)
+        // Extend forced check evasions a little beyond the normal horizon.
+        // At the hard cap, evaluate after one legal evasion to prevent runaway checks.
+        if (remaining <= -3) return if (checked) moves.maxOf { -evaluate(apply(s, it)) } else evaluate(s)
         var alpha = alphaStart
         if (!checked) {
             val standPat = evaluate(s)
