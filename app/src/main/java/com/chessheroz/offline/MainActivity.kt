@@ -162,7 +162,15 @@ private class ChessView : View(context = AppContextHolder.context) {
                 }
             }
             "NEW GAME" -> { pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); gameFinished=false; lastMove=null; message="YOUR MOVE  •  WHITE" }
-            "HINT" -> { val moves=legal(pos); val best=moves.maxByOrNull{scoreMove(pos,it)}; if(best!=null){selected=best.from;targets=moves.filter{it.from==best.from};message="GOLDEN PATH • TRY A HIGHLIGHTED SQUARE"} }
+            "HINT" -> {
+                val moves = legal(pos)
+                val best = if (moves.isNotEmpty()) chooseAi(pos) else null
+                if (best != null) {
+                    selected = best.from
+                    targets = listOf(best)
+                    message = "CAISSA'S ADVICE • TRY THE GOLDEN MOVE"
+                }
+            }
             "LEVEL" -> { difficulty = (difficulty + 1) % 3; message = "CAISSA • " + listOf("EASY","NORMAL","HARD")[difficulty] }
         }; invalidate(); return true } }
         if(gameFinished || !boardRect.contains(e.x,e.y) || !pos.white) return true
