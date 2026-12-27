@@ -4,10 +4,12 @@ set -uo pipefail
 APP=com.chessheroz.offline
 PREFS=chess_heroz_preferences.xml
 mkdir -p shots
+adb() { timeout 60 "$(type -P adb)" "$@"; }   # never hang when the emulator goes away
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
 failed=0
 for engine in berserk clover stockfish; do
+  adb get-state >/dev/null || { echo "The emulator is gone"; free -m; exit 1; }
   adb shell am force-stop $APP
   cat > "/tmp/$PREFS" <<XML
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
