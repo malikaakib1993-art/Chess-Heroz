@@ -44,6 +44,7 @@ private class ChessView : View(context = AppContextHolder.context) {
     private var message = "YOUR MOVE  •  WHITE"
     private var difficulty = 1 // 0 Easy, 1 Normal, 2 Hard
     private var gameFinished = false
+    private var lastMove: Move? = null
     private var boardRect = RectF()
     private var buttonRects = emptyMap<String, RectF>()
     private val glyph = mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",
@@ -106,6 +107,7 @@ private class ChessView : View(context = AppContextHolder.context) {
             val i=r*8+f; val x=left+f*cell; val y=boardTop+r*cell
             bg.color = if ((r+f)%2==0) LIGHT else DARK
             c.drawRect(x,y,x+cell,y+cell,bg)
+            if (lastMove?.from == i || lastMove?.to == i) { bg.color=0x559fd27a.toInt(); c.drawRect(x,y,x+cell,y+cell,bg) }
             if (selected==i) { bg.color=0x88f5c542.toInt(); c.drawRect(x,y,x+cell,y+cell,bg) }
             if (targets.any{it.to==i}) {
                 bg.color=0x9950a36a.toInt()
@@ -152,13 +154,14 @@ private class ChessView : View(context = AppContextHolder.context) {
                     repeat(removed) { if (playedMoves.isNotEmpty()) playedMoves.removeAt(playedMoves.lastIndex) }
                     pos = history.last().copyDeep()
                     gameFinished = false
+                    lastMove = null
                     announcedOpening = openingName()
                     message = "YOUR MOVE  •  WHITE"
                     selected = -1
                     targets = emptyList()
                 }
             }
-            "NEW GAME" -> { pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); gameFinished=false; message="YOUR MOVE  •  WHITE" }
+            "NEW GAME" -> { pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); gameFinished=false; lastMove=null; message="YOUR MOVE  •  WHITE" }
             "HINT" -> { val moves=legal(pos); val best=moves.maxByOrNull{scoreMove(pos,it)}; if(best!=null){selected=best.from;targets=moves.filter{it.from==best.from};message="GOLDEN PATH • TRY A HIGHLIGHTED SQUARE"} }
             "LEVEL" -> { difficulty = (difficulty + 1) % 3; message = "CAISSA • " + listOf("EASY","NORMAL","HARD")[difficulty] }
         }; invalidate(); return true } }
@@ -230,6 +233,7 @@ private class ChessView : View(context = AppContextHolder.context) {
     private fun completePlayerMove(move: Move) {
         playedMoves.add(uci(move))
         pos = apply(pos, move)
+        lastMove = move
         history.add(pos.copyDeep())
         announceOpeningIfNew()
         selected = -1
@@ -242,6 +246,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                     val ai = chooseAi(pos)
                     playedMoves.add(uci(ai))
                     pos = apply(pos, ai)
+                    lastMove = ai
                     history.add(pos.copyDeep())
                     announceOpeningIfNew()
                     message = statusMessage(pos)
@@ -344,7 +349,7 @@ private class ChessView : View(context = AppContextHolder.context) {
         val b=s.board.copyOf();val p=b[m.from];b[m.from]=' ';b[m.to]=if(m.promotion!=' ')if(s.white)m.promotion else m.promotion.lowercaseChar() else p
         if(p.lowercaseChar()=='p'&&m.to==s.ep)b[m.to+(if(s.white)8 else -8)]=' '
         var rights=s.castle
-        if(p=='K')rights=rights and 12.inv();if(p=='k')rights=rights and 3.inv()
+        if(p=='K')rights=rights and 3.inv();if(p=='k')rights=rights and 12.inv()
         if(m.from==63||m.to==63)rights=rights and 1.inv();if(m.from==56||m.to==56)rights=rights and 2.inv()
         if(m.from==7||m.to==7)rights=rights and 4.inv();if(m.from==0||m.to==0)rights=rights and 8.inv()
         if(p.lowercaseChar()=='k'&&kotlin.math.abs(m.to-m.from)==2){if(m.to>m.from){b[m.to-1]=b[m.to+1];b[m.to+1]=' '}else{b[m.to+1]=b[m.to-2];b[m.to-2]=' '}}
