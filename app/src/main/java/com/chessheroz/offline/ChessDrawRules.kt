@@ -40,6 +40,9 @@ internal object ChessDrawRules {
     /** Three occurrences of the same position allow a draw claim. */
     fun isThreefoldClaimable(positionOccurrences: Int): Boolean = positionOccurrences >= 3
 
+    fun isAutomaticDraw(halfMoveClock: Int, insufficientMaterial: Boolean): Boolean =
+        halfMoveClock >= 150 || insufficientMaterial
+
     fun isSeventyFiveMoveDraw(halfMoveClock: Int): Boolean = halfMoveClock >= 150
 
     fun isFivefoldRepetition(positionOccurrences: Int): Boolean = positionOccurrences >= 5
