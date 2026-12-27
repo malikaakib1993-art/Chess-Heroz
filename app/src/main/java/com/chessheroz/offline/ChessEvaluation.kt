@@ -28,6 +28,23 @@ internal object ChessEvaluation {
     internal fun rookFileBonus(hasFriendlyPawn: Boolean, hasEnemyPawn: Boolean): Int =
         if (hasFriendlyPawn) 0 else if (hasEnemyPawn) 10 else 18
 
+    internal fun kingPawnShieldBonus(board: CharArray, kingSquare: Int): Int {
+        require(board.size == 64) { "A chess board must contain exactly 64 squares" }
+        require(kingSquare in 0..63) { "Square must be between 0 and 63" }
+        val king = board[kingSquare]
+        if (king.lowercaseChar() != 'k') return 0
+        val forward = if (king.isUpperCase()) -1 else 1
+        val shieldRow = kingSquare / 8 + forward
+        if (shieldRow !in 0..7) return 0
+        val file = kingSquare % 8
+        var shieldPawns = 0
+        for (shieldFile in (file - 1).coerceAtLeast(0)..(file + 1).coerceAtMost(7)) {
+            val pawn = board[shieldRow * 8 + shieldFile]
+            if (pawn == if (king.isUpperCase()) 'P' else 'p') shieldPawns++
+        }
+        return shieldPawns * 10 - if (shieldPawns == 0) 12 else 0
+    }
+
     internal fun passedPawnBonus(board: CharArray, square: Int): Int {
         require(board.size == 64) { "A chess board must contain exactly 64 squares" }
         require(square in 0..63) { "Square must be between 0 and 63" }
@@ -100,6 +117,16 @@ internal object ChessEvaluation {
         // Reward passed pawns according to how close they are to promotion.
         for (square in board.indices) {
             score += passedPawnBonus(board, square)
+        }
+
+        // In the middlegame, reward a compact pawn shield around the king.
+        if (nonPawnMaterial > 2_600) {
+            for (square in board.indices) {
+                val king = board[square]
+                if (king.lowercaseChar() != 'k') continue
+                val sign = if (king.isUpperCase()) 1 else -1
+                score += sign * kingPawnShieldBonus(board, square)
+            }
         }
 
         // In simplified positions the king should become an active piece.
