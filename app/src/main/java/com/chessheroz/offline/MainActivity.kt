@@ -497,7 +497,47 @@ private class ChessView : View(context = AppContextHolder.context) {
         when (piece.uppercaseChar()) {
             'P' -> { c.drawOval(cx-r*.28f,top+r*.48f,cx+r*.28f,cy+r*.43f,bg); c.drawRoundRect(cx-r*.20f,cy-r*.03f,cx+r*.20f,cy+r*.45f,r*.12f,r*.12f,bg) }
             'R' -> { c.drawRoundRect(cx-r*.34f,top+r*.43f,cx+r*.34f,cy+r*.45f,r*.08f,r*.08f,bg); c.drawRect(cx-r*.34f,top+r*.35f,cx-r*.17f,top+r*.52f,bg); c.drawRect(cx-r*.08f,top+r*.35f,cx+r*.08f,top+r*.52f,bg); c.drawRect(cx+r*.17f,top+r*.35f,cx+r*.34f,top+r*.52f,bg) }
-            'N' -> { val path=Path().apply { moveTo(cx-r*.35f,cy+r*.42f); lineTo(cx-r*.25f,top+r*.52f); lineTo(cx+r*.02f,top+r*.35f); lineTo(cx+r*.36f,top+r*.63f); lineTo(cx+r*.27f,cy+r*.42f); close() }; c.drawPath(path,bg); bg.color=shine; c.drawCircle(cx+r*.08f,top+r*.53f,r*.045f,bg) }
+            'N' -> {
+                // Sculpted horse-head knight with raised ears, muzzle and flowing mane.
+                val neck = Path().apply {
+                    moveTo(cx-r*.38f,cy+r*.43f)
+                    lineTo(cx-r*.29f,cy+r*.08f)
+                    lineTo(cx-r*.17f,top+r*.48f)
+                    lineTo(cx+r*.02f,top+r*.34f)
+                    lineTo(cx+r*.20f,top+r*.43f)
+                    lineTo(cx+r*.36f,top+r*.61f)
+                    lineTo(cx+r*.27f,top+r*.73f)
+                    lineTo(cx+r*.10f,top+r*.69f)
+                    lineTo(cx+r*.02f,cy+r*.20f)
+                    lineTo(cx-r*.04f,cy+r*.43f)
+                    close()
+                }
+                c.drawPath(neck,bg)
+                val muzzle = Path().apply {
+                    moveTo(cx+r*.12f,top+r*.48f)
+                    lineTo(cx+r*.40f,top+r*.56f)
+                    lineTo(cx+r*.43f,top+r*.68f)
+                    lineTo(cx+r*.23f,top+r*.70f)
+                    lineTo(cx+r*.12f,top+r*.61f)
+                    close()
+                }
+                c.drawPath(muzzle,bg)
+                bg.color = edge
+                val ear = Path().apply {
+                    moveTo(cx-r*.17f,top+r*.49f)
+                    lineTo(cx-r*.22f,top+r*.24f)
+                    lineTo(cx-r*.04f,top+r*.40f)
+                    close()
+                }
+                c.drawPath(ear,bg)
+                bg.color = shine
+                c.drawCircle(cx+r*.22f,top+r*.57f,r*.035f,bg)
+                bg.style = Paint.Style.STROKE
+                bg.strokeWidth = maxOf(1f,r*.035f)
+                c.drawLine(cx-r*.27f,top+r*.51f,cx-r*.10f,top+r*.66f,bg)
+                c.drawLine(cx-r*.23f,top+r*.62f,cx-r*.05f,top+r*.75f,bg)
+                bg.style = Paint.Style.FILL
+            }
             'B' -> { c.drawOval(cx-r*.28f,top+r*.32f,cx+r*.28f,cy+r*.46f,bg); c.drawLine(cx-r*.12f,top+r*.44f,cx+r*.13f,top+r*.62f,shine) }
             'Q' -> { c.drawOval(cx-r*.34f,top+r*.40f,cx+r*.34f,cy+r*.45f,bg); for(i in -1..1) c.drawCircle(cx+i*r*.25f,top+r*(if(i==0) .31f else .42f),r*.10f,bg) }
             'K' -> { c.drawOval(cx-r*.34f,top+r*.45f,cx+r*.34f,cy+r*.45f,bg); c.drawRect(cx-r*.055f,top+r*.13f,cx+r*.055f,top+r*.55f,bg); c.drawRect(cx-r*.22f,top+r*.28f,cx+r*.22f,top+r*.39f,bg) }
