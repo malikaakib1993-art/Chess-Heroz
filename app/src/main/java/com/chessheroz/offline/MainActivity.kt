@@ -1,5 +1,6 @@
 package com.chessheroz.offline
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
@@ -58,6 +59,10 @@ private class ChessView : View(context = AppContextHolder.context) {
     private var boardRect = RectF()
     private var buttonRects = emptyMap<String, RectF>()
     private var resultRects = emptyMap<String, RectF>()
+    private var animatedMove: Move? = null
+    private var animatedPiece: Char = ' '
+    private var moveProgress = 1f
+    private var moveAnimator: ValueAnimator? = null
     private val glyph = mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",
         'k' to "♚",'q' to "♛",'r' to "♜",'b' to "♝",'n' to "♞",'p' to "♟")
 
@@ -78,6 +83,7 @@ private class ChessView : View(context = AppContextHolder.context) {
     }
 
     override fun onDetachedFromWindow() {
+        moveAnimator?.cancel()
         if (::speech.isInitialized) {
             speech.stop()
             speech.shutdown()
@@ -130,7 +136,18 @@ private class ChessView : View(context = AppContextHolder.context) {
                 else { bg.style=Paint.Style.STROKE; bg.strokeWidth=cell*.07f; c.drawCircle(x+cell/2,y+cell/2,cell*.43f,bg); bg.style=Paint.Style.FILL }
             }
             val p=pos.board[i]
-            if(p!=' ') drawFantasyPiece(c, x + cell/2f, y + cell/2f, cell * .39f, p)
+            if(p!=' ' && !(animatedMove != null && i == animatedMove!!.to && moveProgress < 1f))
+                drawFantasyPiece(c, x + cell/2f, y + cell/2f, cell * .39f, p)
+        }
+        val moving = animatedMove
+        if (moving != null && moveProgress < 1f && animatedPiece != ' ') {
+            val fromX = left + (moving.from % 8 + .5f) * cell
+            val fromY = boardTop + (moving.from / 8 + .5f) * cell
+            val toX = left + (moving.to % 8 + .5f) * cell
+            val toY = boardTop + (moving.to / 8 + .5f) * cell
+            val cx = fromX + (toX - fromX) * moveProgress
+            val cy = fromY + (toY - fromY) * moveProgress
+            drawFantasyPiece(c, cx, cy, cell * .39f, animatedPiece)
         }
         if (lastCapture && lastMove != null) {
             val m = lastMove!!
@@ -529,9 +546,29 @@ private class ChessView : View(context = AppContextHolder.context) {
         return if (position.white) "YOUR MOVE  •  WHITE" else "CAISSA • BLACK TO MOVE"
     }
 
+    private fun startMoveAnimation(move: Move, piece: Char) {
+        moveAnimator?.cancel()
+        animatedMove = move
+        animatedPiece = piece
+        moveProgress = 0f
+        moveAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 190L
+            addUpdateListener {
+                moveProgress = it.animatedValue as Float
+                if (moveProgress >= 1f) {
+                    animatedMove = null
+                    animatedPiece = ' '
+                }
+                invalidate()
+            }
+            start()
+        }
+    }
+
     private fun completePlayerMove(move: Move) {
         playedMoves.add(uci(move))
         lastCapture = pos.board[move.to] != ' ' || (pos.board[move.from].uppercaseChar() == 'P' && move.to == pos.ep)
+        startMoveAnimation(move, if (move.promotion != ' ') move.promotion else pos.board[move.from])
         pos = apply(pos, move)
         lastMove = move
         history.add(pos.copyDeep())
@@ -546,6 +583,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                     val ai = chooseAi(pos)
                     playedMoves.add(uci(ai))
                     lastCapture = pos.board[ai.to] != ' ' || (pos.board[ai.from].uppercaseChar() == 'P' && ai.to == pos.ep)
+                    startMoveAnimation(ai, if (ai.promotion != ' ') ai.promotion else pos.board[ai.from])
                     pos = apply(pos, ai)
                     lastMove = ai
                     history.add(pos.copyDeep())
