@@ -537,7 +537,12 @@ private class ChessView : View(AppContextHolder.context) {
         // Move markers sit above the pieces so capture rings stay visible.
         val pop = easeOut((now - selectedAt) / 200f)
         for (i in targets.map { it.to }.distinct()) {
-            if (pos.board[i] == ' ') {
+            val isEnPassantCapture = targets.any { move ->
+                move.to == i && pos.board[move.from].uppercaseChar() == 'P' &&
+                    move.to == pos.ep && move.from % 8 != move.to % 8
+            }
+            val isCaptureTarget = pos.board[i] != ' ' || isEnPassantCapture
+            if (!isCaptureTarget) {
                 val markerPulse = ChessBoardPresentation.markerScale(now, selectedAt)
                 bg.color = withAlpha(GothicArt.INK, .48f); c.drawCircle(squareX(i), squareY(i), cell * .19f * pop * markerPulse, bg)
                 bg.style = Paint.Style.STROKE; bg.strokeWidth = cell * .025f
@@ -545,8 +550,10 @@ private class ChessView : View(AppContextHolder.context) {
                 bg.style = Paint.Style.FILL
                 bg.color = withAlpha(GothicArt.GOLD, .82f); c.drawCircle(squareX(i), squareY(i), cell * .045f * pop, bg)
             } else {
-                bg.style = Paint.Style.STROKE; bg.strokeWidth = cell * .06f; bg.color = GothicArt.FLAME
-                c.drawCircle(squareX(i), squareY(i), cell * .46f * pop, bg); bg.style = Paint.Style.FILL
+                bg.style = Paint.Style.STROKE; bg.strokeWidth = cell * .06f
+                bg.color = if (isEnPassantCapture) GothicArt.GOLD else GothicArt.FLAME
+                c.drawCircle(squareX(i), squareY(i), cell * .46f * pop, bg)
+                bg.style = Paint.Style.FILL
             }
         }
         if (moving != null) {
