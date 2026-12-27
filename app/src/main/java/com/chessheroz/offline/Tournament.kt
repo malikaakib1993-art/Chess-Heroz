@@ -59,6 +59,22 @@ internal class Tournament private constructor(val cup: Boolean, val players: Lis
                 Match(round, white, black, result)
             }
             require(matches.isNotEmpty())
+            // A player can appear only once in a round, including a BYE pairing.
+            require(matches.groupBy { it.round }.values.all { roundMatches ->
+                val participants = roundMatches.flatMap { listOf(it.white, it.black) }
+                participants.size == participants.toSet().size
+            })
+            if (parts[0] == "LEAGUE") {
+                val expectedPairs = players.size * (players.size - 1) / 2
+                val pairs = matches.map { setOf(it.white, it.black) }
+                require(matches.size == expectedPairs && pairs.toSet().size == expectedPairs)
+            } else {
+                val byRound = matches.groupBy { it.round }
+                require(byRound.keys.minOrNull() == 1)
+                require(byRound.keys.sorted().zipWithNext().all { (previous, next) ->
+                    next == previous + 1 && byRound.getValue(previous).all { it.played }
+                })
+            }
             val maxRound = if (parts[0] == "CUP") 32 - Integer.numberOfLeadingZeros(players.size - 1) else players.size - 1
             require(matches.all { it.round <= maxRound })
             Tournament(parts[0] == "CUP", players, matches.toMutableList())
