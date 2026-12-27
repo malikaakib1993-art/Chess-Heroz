@@ -51,7 +51,13 @@ private class ChessView : View(context = AppContextHolder.context) {
         speech = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 speech.language = Locale.US
-                speechReady = true
+                val offlineEnglish = speech.voices?.firstOrNull {
+                    it.locale.language == "en" && !it.isNetworkConnectionRequired
+                }
+                if (offlineEnglish != null) {
+                    speech.voice = offlineEnglish
+                    speechReady = true
+                }
             }
         }
     }
