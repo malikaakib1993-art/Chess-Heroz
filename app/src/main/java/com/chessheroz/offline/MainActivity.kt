@@ -1150,7 +1150,7 @@ private class ChessView : View(context = AppContextHolder.context) {
         val out=mutableListOf<Move>()
         for(f in 0..63){val p=s.board[f];if(side(p)!=(if(s.white)1 else -1))continue
             val r=f/8;val c=f%8;val white=s.white
-            fun add(t:Int){if(inside(t)&&side(s.board[t])!=side(p)&&s.board[t].lowercaseChar()!='k'){if(p.lowercaseChar()=='p'&&(t/8==0||t/8==7)){for(choice in charArrayOf('Q','R','B','N'))out.add(Move(f,t,choice))}else out.add(Move(f,t))}}
+            fun add(t:Int){if(inside(t)&&side(s.board[t])!=side(p)&&s.board[t].lowercaseChar()!='k'){val promotions=if(p.lowercaseChar()=='p') ChessMoveRules.promotionChoices(t) else charArrayOf();if(promotions.isNotEmpty()){for(choice in promotions)out.add(Move(f,t,choice))}else out.add(Move(f,t))}}
             when(p.lowercaseChar()){
                 'p'->{val d=if(white)-1 else 1;val one=(r+d)*8+c;if(inside(one)&&s.board[one]==' '){add(one);val two=(r+2*d)*8+c;if((white&&r==6)||(!white&&r==1))if(s.board[two]==' ')add(two)}
                     for(dc in listOf(-1,1)){val rr=r+d;val cc=c+dc;if(rr in 0..7&&cc in 0..7){val t=rr*8+cc;if(side(s.board[t])== -side(p)||t==s.ep)add(t)}}}
@@ -1160,27 +1160,14 @@ private class ChessView : View(context = AppContextHolder.context) {
                 }
             }
         }
-        // Castling: rights, empty squares, and unattacked king path are all required.
+        // Castling requires the correct rook, rights, empty path and safe king path.
         val kingSquare = if (s.white) 60 else 4
         if (s.board[kingSquare] == if (s.white) 'K' else 'k') {
             val enemy = if (s.white) -1 else 1
-            val kingRight = if (s.white) 1 else 4
-            val queenRight = if (s.white) 2 else 8
-            if ((s.castle and kingRight) != 0 &&
-                s.board[kingSquare + 1] == ' ' && s.board[kingSquare + 2] == ' ' &&
-                side(s.board[kingSquare + 3]) == (if (s.white) 1 else -1) && s.board[kingSquare + 3].lowercaseChar() == 'r' &&
-                !attacked(s, kingSquare, enemy) &&
-                !attacked(s, kingSquare + 1, enemy) &&
-                !attacked(s, kingSquare + 2, enemy)) {
+            if (ChessMoveRules.canCastle(s.board, s.white, true, s.castle) { attacked(s, it, enemy) }) {
                 out.add(Move(kingSquare, kingSquare + 2))
             }
-            if ((s.castle and queenRight) != 0 &&
-                s.board[kingSquare - 1] == ' ' && s.board[kingSquare - 2] == ' ' &&
-                s.board[kingSquare - 3] == ' ' &&
-                side(s.board[kingSquare - 4]) == (if (s.white) 1 else -1) && s.board[kingSquare - 4].lowercaseChar() == 'r' &&
-                !attacked(s, kingSquare, enemy) &&
-                !attacked(s, kingSquare - 1, enemy) &&
-                !attacked(s, kingSquare - 2, enemy)) {
+            if (ChessMoveRules.canCastle(s.board, s.white, false, s.castle) { attacked(s, it, enemy) }) {
                 out.add(Move(kingSquare, kingSquare - 2))
             }
         }
@@ -1189,10 +1176,10 @@ private class ChessView : View(context = AppContextHolder.context) {
     private fun apply(s:Position,m:Move):Position {
         val b=s.board.copyOf();val p=b[m.from];b[m.from]=' ';b[m.to]=if(m.promotion!=' ')if(s.white)m.promotion else m.promotion.lowercaseChar() else p
         if(p.lowercaseChar()=='p'&&m.to==s.ep)b[m.to+(if(s.white)8 else -8)]=' '
-        var rights=s.castle
-        if(p=='K')rights=rights and 3.inv();if(p=='k')rights=rights and 12.inv()
-        if(m.from==63||m.to==63)rights=rights and 1.inv();if(m.from==56||m.to==56)rights=rights and 2.inv()
-        if(m.from==7||m.to==7)rights=rights and 4.inv();if(m.from==0||m.to==0)rights=rights and 8.inv()
+        val rights = ChessMoveRules.updateCastlingRights(s.castle, p, m.from, m.to)
+        ChessMoveRules.enPassantCaptureSquare(m.to, s.white, s.ep)?.let { capturedSquare ->
+            if (p.lowercaseChar() == 'p') b[capturedSquare] = ' '
+        }
         if(p.lowercaseChar()=='k'&&kotlin.math.abs(m.to-m.from)==2){if(m.to>m.from){b[m.to-1]=b[m.to+1];b[m.to+1]=' '}else{b[m.to+1]=b[m.to-2];b[m.to-2]=' '}}
         val ep=if(p.lowercaseChar()=='p'&&kotlin.math.abs(m.to-m.from)==16)(m.to+m.from)/2 else -1
         return Position(b,!s.white,rights,ep,if(p.lowercaseChar()=='p'||s.board[m.to]!=' ')0 else s.half+1,s.full+if(!s.white)1 else 0)
