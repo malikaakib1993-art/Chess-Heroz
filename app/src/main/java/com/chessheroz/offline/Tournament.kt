@@ -61,7 +61,7 @@ internal class Tournament private constructor(val cup: Boolean, val players: Lis
             require(matches.isNotEmpty())
             // A player can appear only once in a round, including a BYE pairing.
             require(matches.groupBy { it.round }.values.all { roundMatches ->
-                val participants = roundMatches.flatMap { listOf(it.white, it.black) }
+                val participants = roundMatches.flatMap { if (it.result == "BYE") listOf(it.white) else listOf(it.white, it.black) }
                 participants.size == participants.toSet().size
             })
             if (parts[0] == "LEAGUE") {
