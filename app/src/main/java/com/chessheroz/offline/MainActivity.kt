@@ -984,32 +984,8 @@ private class ChessView : View(context = AppContextHolder.context) {
     private fun positionKey(position: Position): String =
         position.board.concatToString() + "|" + position.white + "|" + position.castle + "|" + position.ep
 
-    private fun insufficientMaterial(position: Position): Boolean {
-        val occupied = position.board.indices.filter {
-            position.board[it] != ' ' && position.board[it].lowercaseChar() != 'k'
-        }
-        if (occupied.isEmpty()) return true
-        val pieces = occupied.map { position.board[it] }
-        if (pieces.any { it.lowercaseChar() in listOf('p', 'q', 'r') }) return false
-
-        // King versus a lone bishop or knight cannot produce checkmate.
-        if (pieces.size == 1 && pieces[0].lowercaseChar() in listOf('b', 'n')) return true
-
-        // Two knights belonging to one side cannot checkmate a lone king.
-        if (pieces.size == 2 && pieces.all { it.lowercaseChar() == 'n' }) {
-            val knightSides = occupied.map { if (position.board[it].isUpperCase()) 1 else -1 }.toSet()
-            if (knightSides.size == 1) return true
-        }
-
-        // Bishop-only endings are dead when every bishop is confined to
-        // the same square colour.
-        val bishops = occupied.filter { position.board[it].lowercaseChar() == 'b' }
-        if (bishops.size == pieces.size && bishops.isNotEmpty()) {
-            val squareColors = bishops.map { (it / 8 + it % 8) % 2 }.toSet()
-            return squareColors.size == 1
-        }
-        return false
-    }
+    private fun insufficientMaterial(position: Position): Boolean =
+        ChessDrawRules.insufficientMaterial(position.board)
 
     private fun statusMessage(position: Position): String {
         val moves = legal(position)
@@ -1024,13 +1000,13 @@ private class ChessView : View(context = AppContextHolder.context) {
             gameFinished = true
             return "DRAW • INSUFFICIENT MATERIAL"
         }
-        if (position.half >= 150) {
+        if (ChessDrawRules.isSeventyFiveMoveDraw(position.half)) {
             startResultAnimation()
             gameFinished = true
             return "DRAW • 75-MOVE RULE"
         }
         val key = positionKey(position)
-        if (history.count { positionKey(it) == key } >= 5) {
+        if (ChessDrawRules.isFivefoldRepetition(history.count { positionKey(it) == key })) {
             startResultAnimation()
             gameFinished = true
             return "DRAW • FIVEFOLD REPETITION"
