@@ -428,10 +428,10 @@ private class ChessView : View(context = AppContextHolder.context) {
                 if (best != null) {
                     selected = best.from
                     targets = listOf(best)
-                    message = "CAISSA'S ADVICE • TRY THE GOLDEN MOVE"
+                    message = "$selectedAvatar'S ADVICE • TRY THE GOLDEN MOVE"
                 }
             }
-            "LEVEL" -> { difficulty = (difficulty + 1) % 3; savePreferences(); message = "CAISSA • " + listOf("EASY","NORMAL","HARD")[difficulty] }
+            "LEVEL" -> { difficulty = (difficulty + 1) % 3; savePreferences(); message = "$selectedAvatar • " + listOf("EASY","NORMAL","HARD")[difficulty] }
             "HOME" -> { screen = "HOME"; selected = -1; targets = emptyList(); startAvatarIntro() }
         }; invalidate(); return true } }
         if (gameFinished) {
@@ -915,18 +915,18 @@ private class ChessView : View(context = AppContextHolder.context) {
         fun starts(vararg seq:String)=m.size>=seq.size && m.take(seq.size)==seq.toList()
         return when {
             starts("e2e4","e7e5","f2f4") -> "KING'S GAMBIT"
+            starts("e2e4","e7e5","g1f3","b8c6","f1b5") -> "RUY LOPEZ"
+            starts("e2e4","e7e5","g1f3","b8c6","f1c4") -> "ITALIAN GAME"
             starts("e2e4","e7e6") -> "FRENCH DEFENCE"
             starts("e2e4","c7c5") -> "SICILIAN DEFENCE"
             starts("e2e4","c7c6") -> "CARO-KANN DEFENCE"
-            starts("e2e4","e7e5","g1f3","b8c6","f1b5") -> "RUY LOPEZ"
-            starts("e2e4","e7e5","g1f3","b8c6","f1c4") -> "ITALIAN GAME"
             starts("d2d4","g8f6","c2c4","e7e6","b1c3","f8b4") -> "NIMZO-INDIAN DEFENCE"
             starts("d2d4","g8f6","c2c4","g7g6","b1c3","f8g7") -> "KING'S INDIAN DEFENCE"
             starts("d2d4","g8f6","c2c4","e7e6","g1f3","b7b6") -> "QUEEN'S INDIAN DEFENCE"
+            starts("d2d4","d7d5","c2c4") -> "QUEEN'S GAMBIT"
             starts("d2d4","g8f6") -> "INDIAN DEFENCE"
             starts("c2c4") -> "ENGLISH OPENING"
             starts("g1f3") -> "RETI OPENING"
-            starts("d2d4","d7d5","c2c4") -> "QUEEN'S GAMBIT"
             starts("e2e4","e7e5") -> "OPEN GAME"
             else -> ""
         }
