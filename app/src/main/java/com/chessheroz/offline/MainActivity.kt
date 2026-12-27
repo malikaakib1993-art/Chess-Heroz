@@ -60,7 +60,7 @@ private class ChessView : View(context = AppContextHolder.context) {
         val opening = openingName()
         if (opening.isNotEmpty()) { text.color=0xffffc66d.toInt(); text.textSize=w*.034f; c.drawText(opening,w/2,top+w*.095f,text) }
         val size = min(w*.91f,(h-top-w*.47f)).coerceAtLeast(w*.6f)
-        val left = (w-size)/2; val boardTop = top+w*.105f
+        val left = (w-size)/2; val boardTop = top+w*.14f
         boardRect = RectF(left,boardTop,left+size,boardTop+size)
         val cell = size/8f
         for (r in 0..7) for (f in 0..7) {
