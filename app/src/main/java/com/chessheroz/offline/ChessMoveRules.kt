@@ -5,6 +5,18 @@ package com.chessheroz.offline
  * Board indexing: a8 = 0, h1 = 63.
  */
 internal object ChessMoveRules {
+    /** Number of history entries to remove to return to the previous human (white) turn. */
+    fun undoRemovalCount(whiteToMoveHistory: List<Boolean>): Int {
+        if (whiteToMoveHistory.size <= 1) return 0
+        var remaining = whiteToMoveHistory.size
+        var removed = 0
+        do {
+            remaining--
+            removed++
+        } while (remaining > 1 && !whiteToMoveHistory[remaining - 1])
+        return removed
+    }
+
     fun promotionChoices(toSquare: Int): CharArray =
         if (toSquare in 0..63 && (toSquare / 8 == 0 || toSquare / 8 == 7)) {
             charArrayOf('Q', 'R', 'B', 'N')
