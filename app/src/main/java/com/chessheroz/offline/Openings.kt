@@ -99,7 +99,6 @@ internal object Openings {
         "TORRE ATTACK" to "d2d4 g8f6 g1f3 e7e6 c1g5",
         "COLLE SYSTEM" to "d2d4 d7d5 g1f3 g8f6 e2e3 e7e6 f1d3",
         "VERESOV ATTACK" to "d2d4 d7d5 b1c3 g8f6 c1g5",
-        "SOKOLSKY OPENING" to "b2b4"
     ).map { (name, moves) -> Opening(name, moves.split(" ")) }
 
     /** The most specific opening whose moves were all played, in order. */
