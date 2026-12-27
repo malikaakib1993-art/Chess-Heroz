@@ -385,7 +385,12 @@ private class ChessView : View(context = AppContextHolder.context) {
             homeRects.forEach { (name, rect) ->
                 if (rect.contains(e.x, e.y)) {
                     when (name) {
-                        "PLAY NOW", "PRACTICE" -> { screen = "BOARD"; message = "YOUR MOVE  •  WHITE"; startGameIntro() }
+                        "PLAY NOW" -> { screen = "BOARD"; message = "YOUR MOVE  •  WHITE"; startGameIntro() }
+                        "PRACTICE" -> screen = "PRACTICE"
+                        "PRACTICE_LEVEL_0" -> { difficulty = 0; savePreferences() }
+                        "PRACTICE_LEVEL_1" -> { difficulty = 1; savePreferences() }
+                        "PRACTICE_LEVEL_2" -> { difficulty = 2; savePreferences() }
+                        "START_PRACTICE" -> { screen = "BOARD"; pos = initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); gameFinished = false; lastMove = null; lastCapture = false; selected = -1; targets = emptyList(); message = "YOUR MOVE  •  WHITE"; startGameIntro() }
                         "COLLECTION" -> screen = "COLLECTION"
                         "SETTINGS" -> screen = "SETTINGS"
                         "BACK" -> { screen = "HOME"; startAvatarIntro() }
@@ -807,6 +812,57 @@ private class ChessView : View(context = AppContextHolder.context) {
             text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             text.textSize = w * 0.027f
             c.drawText("OFFLINE PLAY  •  NO ACCOUNT REQUIRED", w / 2, h * 0.91f, text)
+        } else if (screen == "PRACTICE") {
+            text.color = cream
+            text.typeface = Typeface.create("serif", Typeface.BOLD)
+            text.textSize = w * 0.075f
+            c.drawText("PRACTICE", w / 2, h * 0.27f, text)
+            text.color = muted
+            text.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            text.textSize = w * 0.032f
+            c.drawText("CHOOSE YOUR CAISSA CHALLENGE", w / 2, h * 0.32f, text)
+            val levels = listOf("EASY", "NORMAL", "HARD")
+            levels.forEachIndexed { index, level ->
+                val top = h * .39f + index * h * .105f
+                val r = RectF(w*.10f, top, w*.90f, top+h*.08f)
+                rects["PRACTICE_LEVEL_$index"] = r
+                bg.color = if (difficulty == index) 0xff68402e.toInt() else 0xff2b2028.toInt()
+                c.drawRoundRect(r, 12f, 12f, bg)
+                bg.color = gold
+                bg.style = Paint.Style.STROKE
+                bg.strokeWidth = if (difficulty == index) 3f else 1.5f
+                c.drawRoundRect(r, 12f, 12f, bg)
+                bg.style = Paint.Style.FILL
+                text.color = cream
+                text.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                text.textSize = w*.041f
+                c.drawText(level + if (difficulty == index) "  •  SELECTED" else "", r.centerX(), r.centerY()+w*.014f, text)
+            }
+            val start = RectF(w*.10f,h*.73f,w*.90f,h*.815f)
+            rects["START_PRACTICE"] = start
+            bg.color = 0xff593044.toInt()
+            c.drawRoundRect(start, 14f, 14f, bg)
+            bg.color = gold
+            bg.style = Paint.Style.STROKE
+            bg.strokeWidth = 2.5f
+            c.drawRoundRect(start,14f,14f,bg)
+            bg.style = Paint.Style.FILL
+            text.color = cream
+            text.typeface = Typeface.create("serif",Typeface.BOLD)
+            text.textSize = w*.043f
+            c.drawText("START PRACTICE",w/2,start.centerY()+w*.015f,text)
+            val back = RectF(w*.25f,h*.85f,w*.75f,h*.92f)
+            rects["BACK"] = back
+            bg.color = 0xff2b2028.toInt()
+            c.drawRoundRect(back,12f,12f,bg)
+            bg.color = gold
+            bg.style = Paint.Style.STROKE
+            bg.strokeWidth = 1.5f
+            c.drawRoundRect(back,12f,12f,bg)
+            bg.style = Paint.Style.FILL
+            text.color = cream
+            text.textSize = w*.034f
+            c.drawText("BACK TO HOME",w/2,back.centerY()+w*.012f,text)
         } else if (screen == "COLLECTION") {
             text.color = cream
             text.typeface = Typeface.create("serif", Typeface.BOLD)
