@@ -33,6 +33,13 @@ class ChessEvaluationAdvancedTest {
         assertEquals(0, ChessEvaluation.rookFileBonus(true, false))
     }
 
+    @Test fun kingPawnShieldIsPreferredToAnExposedKing() {
+        val shielded = board(60 to 'K', 4 to 'k', 51 to 'P', 52 to 'P', 53 to 'P')
+        val exposed = board(60 to 'K', 4 to 'k')
+        assertTrue(ChessEvaluation.kingPawnShieldBonus(shielded, 60) >
+            ChessEvaluation.kingPawnShieldBonus(exposed, 60))
+    }
+
     @Test fun passedPawnBonusGrowsAsPawnAdvances() {
         val early = board(48 to 'P')
         val advanced = board(16 to 'P')
