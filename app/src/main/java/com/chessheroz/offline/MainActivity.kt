@@ -220,7 +220,32 @@ private class ChessView : View(context = AppContextHolder.context) {
                     for((dr,dc) in dirs){var rr=r+dr;var cc=c+dc;while(rr in 0..7&&cc in 0..7){val t=rr*8+cc;if(side(s.board[t])==side(p))break;add(t);if(s.board[t]!=' '||p.lowercaseChar()=='k')break;rr+=dr;cc+=dc}}
                 }
             }
-        };return out
+        }
+        // Castling: rights, empty squares, and unattacked king path are all required.
+        val kingSquare = if (s.white) 60 else 4
+        if (s.board[kingSquare] == if (s.white) 'K' else 'k') {
+            val enemy = if (s.white) -1 else 1
+            val kingRight = if (s.white) 1 else 4
+            val queenRight = if (s.white) 2 else 8
+            if ((s.castle and kingRight) != 0 &&
+                s.board[kingSquare + 1] == ' ' && s.board[kingSquare + 2] == ' ' &&
+                s.board[kingSquare + 3].lowercaseChar() == 'r' &&
+                !attacked(s, kingSquare, enemy) &&
+                !attacked(s, kingSquare + 1, enemy) &&
+                !attacked(s, kingSquare + 2, enemy)) {
+                out.add(Move(kingSquare, kingSquare + 2))
+            }
+            if ((s.castle and queenRight) != 0 &&
+                s.board[kingSquare - 1] == ' ' && s.board[kingSquare - 2] == ' ' &&
+                s.board[kingSquare - 3] == ' ' &&
+                s.board[kingSquare - 4].lowercaseChar() == 'r' &&
+                !attacked(s, kingSquare, enemy) &&
+                !attacked(s, kingSquare - 1, enemy) &&
+                !attacked(s, kingSquare - 2, enemy)) {
+                out.add(Move(kingSquare, kingSquare - 2))
+            }
+        }
+        return out
     }
     private fun apply(s:Position,m:Move):Position {
         val b=s.board.copyOf();val p=b[m.from];b[m.from]=' ';b[m.to]=if(m.promotion!=' ')if(s.white)m.promotion else m.promotion.lowercaseChar() else p
@@ -235,6 +260,35 @@ private class ChessView : View(context = AppContextHolder.context) {
     }
     private fun legal(s:Position):List<Move> = pseudo(s).filter{m->!inCheck(apply(s,m),s.white)}
     private fun scoreMove(s:Position,m:Move):Int {val target=s.board[m.to];val value=when(target.lowercaseChar()){'q'->90;'r'->50;'b','n'->30;'p'->10;else->0};return value+if(m.promotion!=' ')80 else 0}
-    private fun chooseAi(s:Position):Move {val moves=legal(s);val best=moves.maxOfOrNull{scoreMove(s,it)}?:0;return moves.filter{scoreMove(s,it)==best}.random()}
+    private fun evaluate(s: Position): Int {
+        val values = mapOf('p' to 100, 'n' to 320, 'b' to 335, 'r' to 500, 'q' to 900, 'k' to 20000)
+        var score = 0
+        for (i in 0..63) {
+            val p = s.board[i]
+            if (p == ' ') continue
+            val sign = if (p.isUpperCase()) 1 else -1
+            val center = 7 - (kotlin.math.abs(3 - i / 8) + kotlin.math.abs(3 - i % 8))
+            score += sign * ((values[p.lowercaseChar()] ?: 0) + if (p.lowercaseChar() in listOf('n','b')) center * 4 else 0)
+        }
+        return if (s.white) score else -score
+    }
+    private fun search(s: Position, depth: Int, alphaStart: Int, beta: Int): Int {
+        if (depth == 0) return evaluate(s)
+        val moves = legal(s)
+        if (moves.isEmpty()) return if (inCheck(s)) -100000 - depth else 0
+        var alpha = alphaStart
+        var best = -1_000_000
+        for (m in moves.sortedByDescending { scoreMove(s, it) }) {
+            val value = -search(apply(s, m), depth - 1, -beta, -alpha)
+            if (value > best) best = value
+            if (value > alpha) alpha = value
+            if (alpha >= beta) break
+        }
+        return best
+    }
+    private fun chooseAi(s:Position):Move {
+        val moves = legal(s)
+        return moves.maxByOrNull { m -> -search(apply(s, m), 2, -1_000_000, 1_000_000) } ?: moves.first()
+    }
 }
 private object AppContextHolder { lateinit var context: android.content.Context }
