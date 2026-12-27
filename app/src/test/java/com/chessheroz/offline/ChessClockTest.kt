@@ -48,6 +48,16 @@ class ChessClockTest {
         assertEquals(248L, clock.left(false, 2))
     }
 
+    @Test fun largeClockValuesDoNotOverflow() {
+        assertTrue(ChessClock.text(Long.MAX_VALUE).startsWith("153722867280912:"))
+        val clock = ChessClock()
+        clock.reset(Long.MAX_VALUE, 50L)
+        clock.setSpeed(Int.MAX_VALUE, 0)
+        clock.run(true, 1L)
+        assertEquals(0L, clock.left(true, Long.MAX_VALUE))
+        assertEquals(Long.MAX_VALUE, clock.left(true, 0L))
+    }
+
     @Test fun textIsReadable() {
         assertEquals("10:00", ChessClock.text(600_000)); assertEquals("9:59", ChessClock.text(598_500))
         assertEquals("1:00", ChessClock.text(59_500)); assertEquals("0:09.9", ChessClock.text(9_999)); assertEquals("0:00.0", ChessClock.text(-5))
