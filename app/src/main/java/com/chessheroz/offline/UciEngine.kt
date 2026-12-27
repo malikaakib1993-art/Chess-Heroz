@@ -29,7 +29,12 @@ internal class UciEngine(private val file: File, private val hashMb: Int = 32) {
         val boundedTimeoutMs = timeoutMs.coerceIn(1L, 15L * 60L * 1_000L)
         val end = System.nanoTime() + boundedTimeoutMs * 1_000_000L
         while (true) {
-            val line = lines.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS) ?: return null
+            val line = try {
+                lines.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return null
+            } ?: return null
             if (line === END) return null
             if (line.startsWith(word)) return line
             onLine(line)
