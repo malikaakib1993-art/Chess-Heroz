@@ -5,6 +5,8 @@ import android.os.Bundle
 import android.graphics.*
 import android.view.MotionEvent
 import android.view.View
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import kotlin.math.min
 import kotlin.random.Random
 
@@ -30,6 +32,9 @@ private class ChessView : View(context = AppContextHolder.context) {
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val history = mutableListOf<Position>()
+    private lateinit var speech: TextToSpeech
+    private var speechReady = false
+    private var announcedOpening = ""
     private val playedMoves = mutableListOf<String>()
     private var pos = initial()
     private var selected = -1
@@ -40,7 +45,31 @@ private class ChessView : View(context = AppContextHolder.context) {
     private val glyph = mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",
         'k' to "♚",'q' to "♛",'r' to "♜",'b' to "♝",'n' to "♞",'p' to "♟")
 
-    init { history.add(pos.copyDeep()) }
+    init {
+        history.add(pos.copyDeep())
+        speech = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                speech.language = Locale.US
+                speechReady = true
+            }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        if (::speech.isInitialized) {
+            speech.stop()
+            speech.shutdown()
+        }
+        super.onDetachedFromWindow()
+    }
+
+    private fun announceOpeningIfNew() {
+        val name = openingName()
+        if (name.isNotEmpty() && name != announcedOpening) {
+            announcedOpening = name
+            if (speechReady) speech.speak(name.lowercase().replaceFirstChar { it.uppercase() }, TextToSpeech.QUEUE_FLUSH, null, "opening-$name")
+        }
+    }
 
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
@@ -102,7 +131,7 @@ private class ChessView : View(context = AppContextHolder.context) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if(e.action!=MotionEvent.ACTION_UP) return true
         buttonRects.forEach { (name,r) -> if(r.contains(e.x,e.y)) { when(name) {
-            "UNDO" -> { if(history.size>1) { history.removeAt(history.lastIndex); if(playedMoves.isNotEmpty()) playedMoves.removeAt(playedMoves.lastIndex); pos=history.last().copyDeep(); message=if(pos.white)"YOUR MOVE  •  WHITE" else "CAISSA THINKS"; selected=-1; targets= emptyList() } }
+            "UNDO" -> { if(history.size>1) { history.removeAt(history.lastIndex); if(playedMoves.isNotEmpty()) playedMoves.removeAt(playedMoves.lastIndex); pos=history.last().copyDeep(); announcedOpening=openingName(); message=if(pos.white)"YOUR MOVE  •  WHITE" else "CAISSA THINKS"; selected=-1; targets= emptyList() } }
             "NEW GAME" -> { pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); message="YOUR MOVE  •  WHITE" }
             "HINT" -> { val moves=legal(pos); val best=moves.maxByOrNull{scoreMove(pos,it)}; if(best!=null){selected=best.from;targets=moves.filter{it.from==best.from};message="GOLDEN PATH • TRY A HIGHLIGHTED SQUARE"} }
         }; invalidate(); return true } }
@@ -114,9 +143,9 @@ private class ChessView : View(context = AppContextHolder.context) {
         else {
             val m=targets.firstOrNull{it.to==sq}
             if(m!=null) {
-                playedMoves.add(uci(m)); pos=apply(pos,m); history.add(pos.copyDeep()); selected=-1;targets= emptyList()
+                playedMoves.add(uci(m)); pos=apply(pos,m); history.add(pos.copyDeep()); announceOpeningIfNew(); selected=-1;targets= emptyList()
                 message=if(legal(pos).isEmpty()) "GAME OVER" else "CAISSA • BLACK TO MOVE"
-                invalidate(); postDelayed({ if(!pos.white && legal(pos).isNotEmpty()){val ai=chooseAi(pos);playedMoves.add(uci(ai));pos=apply(pos,ai);history.add(pos.copyDeep());message=if(legal(pos).isEmpty())"GAME OVER" else "YOUR MOVE  •  WHITE";invalidate()} },350)
+                invalidate(); postDelayed({ if(!pos.white && legal(pos).isNotEmpty()){val ai=chooseAi(pos);playedMoves.add(uci(ai));pos=apply(pos,ai);history.add(pos.copyDeep());announceOpeningIfNew();message=if(legal(pos).isEmpty())"GAME OVER" else "YOUR MOVE  •  WHITE";invalidate()} },350)
             } else if(p!=' '&&p.isUpperCase()){selected=sq;targets=legal(pos).filter{it.from==sq}} else {selected=-1;targets= emptyList()}
         }
         invalidate(); return true
