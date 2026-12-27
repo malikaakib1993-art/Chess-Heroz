@@ -11,6 +11,7 @@ internal class Opening(val name: String, val moves: List<String>) {
 internal object Openings {
     val all: List<Opening> = listOf(
         "OPEN GAME" to "e2e4 e7e5",
+        "KING'S KNIGHT OPENING" to "e2e4 e7e5 g1f3",
         "KING'S GAMBIT" to "e2e4 e7e5 f2f4",
         "KING'S GAMBIT ACCEPTED" to "e2e4 e7e5 f2f4 e5f4",
         "KING'S GAMBIT DECLINED" to "e2e4 e7e5 f2f4 f8c5",
