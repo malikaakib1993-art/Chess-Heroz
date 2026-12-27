@@ -757,7 +757,7 @@ private class ChessView : View(AppContextHolder.context) {
             c.drawPath(flameLeft,bg)
             c.drawPath(flameRight,bg)
             bg.style = Paint.Style.FILL
-            bg.color = 0x99ffc66d
+            bg.color = 0x99ffc66d.toInt()
             c.drawCircle(w*.12f,h*.31f,w*.006f,bg)
             c.drawCircle(w*.87f,h*.28f,w*.005f,bg)
             c.drawCircle(w*.19f,h*.22f,w*.004f,bg)
@@ -1261,10 +1261,6 @@ private class ChessView : View(AppContextHolder.context) {
 
     private val transpositionTable = LinkedHashMap<String, SearchEntry>(4096, 0.75f, true)
     private val transpositionLimit = 120_000
-
-    private fun positionKey(s: Position): String =
-        String(s.board) + if (s.white) "w" else "b" +
-            ":" + s.castle + ":" + s.ep
 
     private fun search(s: Position, depth: Int, alphaStart: Int, beta: Int): Int {
         if (depth <= 0) return quiescence(s, alphaStart, beta, 5)
