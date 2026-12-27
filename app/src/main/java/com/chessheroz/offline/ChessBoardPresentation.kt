@@ -17,6 +17,11 @@ internal object ChessBoardPresentation {
         return 0.94f + 0.06f * (0.5f + 0.5f * sin(phase * 2f * PI).toFloat())
     }
 
+    fun isEnPassantCaptureTarget(board: CharArray, enPassantTarget: Int, move: Move, target: Int): Boolean =
+        board.size == 64 && move.from in 0..63 && move.to == target &&
+            target == enPassantTarget && board[move.from].uppercaseChar() == 'P' &&
+            move.from % 8 != move.to % 8
+
     fun lastMoveArrowAlpha(ageMillis: Long): Float {
         if (ageMillis < 0L || ageMillis > LAST_MOVE_FADE_MS) return 0f
         return 0.34f * (1f - ageMillis.toFloat() / LAST_MOVE_FADE_MS).coerceIn(0f, 1f)
