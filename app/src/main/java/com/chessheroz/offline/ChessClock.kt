@@ -20,7 +20,7 @@ internal class ChessClock {
 
     val running get() = side != null
 
-    fun reset(whiteMs: Long = START, blackMs: Long = START) { white = whiteMs; black = blackMs; side = null }
+    fun reset(whiteMs: Long = START, blackMs: Long = START) { white = whiteMs.coerceAtLeast(0L); black = blackMs.coerceAtLeast(0L); side = null }
 
     fun left(forWhite: Boolean, now: Long): Long {
         val stored = if (forWhite) white else black
@@ -46,7 +46,7 @@ internal class ChessClock {
     fun setSpeed(value: Int, now: Long) {
         val current = side
         stop(now)
-        speed = value
+        speed = value.coerceAtLeast(1)
         if (current != null) run(current, now)
     }
 
