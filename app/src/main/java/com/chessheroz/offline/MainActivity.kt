@@ -45,6 +45,7 @@ private class ChessView : View(context = AppContextHolder.context) {
     private var difficulty = 1 // 0 Easy, 1 Normal, 2 Hard
     private var gameFinished = false
     private var lastMove: Move? = null
+    private var lastCapture = false
     private var screen = "HOME"
     private var homeRects = emptyMap<String, RectF>()
     private var boardTheme = 0
@@ -130,10 +131,30 @@ private class ChessView : View(context = AppContextHolder.context) {
             val p=pos.board[i]
             if(p!=' ') drawFantasyPiece(c, x + cell/2f, y + cell/2f, cell * .39f, p)
         }
+        if (lastCapture && lastMove != null) {
+            val m = lastMove!!
+            val cx = left + (m.to % 8 + .5f) * cell
+            val cy = boardTop + (m.to / 8 + .5f) * cell
+            bg.color = 0xffff8a52.toInt()
+            bg.style = Paint.Style.STROKE
+            bg.strokeWidth = cell * .045f
+            c.drawCircle(cx, cy, cell * .44f, bg)
+            bg.style = Paint.Style.FILL
+        }
+        val kingSquare = pos.board.indexOf(if (pos.white) 'K' else 'k')
+        if (kingSquare >= 0 && attacked(pos, kingSquare, !pos.white)) {
+            val kx = left + (kingSquare % 8 + .5f) * cell
+            val ky = boardTop + (kingSquare / 8 + .5f) * cell
+            bg.color = 0x99ed4545.toInt()
+            bg.style = Paint.Style.STROKE
+            bg.strokeWidth = cell * .065f
+            c.drawCircle(kx, ky, cell * .47f, bg)
+            bg.style = Paint.Style.FILL
+        }
         bg.color=0xffffc66d.toInt(); bg.style=Paint.Style.STROKE; bg.strokeWidth=2f
         c.drawRoundRect(boardRect,5f,5f,bg); bg.style=Paint.Style.FILL
-        val labels=listOf("UNDO","NEW GAME","HINT","LEVEL")
-        val bw=w*.22f; val gap=w*.015f; val total=bw*4+gap*3; val start=(w-total)/2
+        val labels=listOf("UNDO","NEW GAME","HINT","LEVEL","HOME")
+        val bw=w*.18f; val gap=w*.012f; val total=bw*5+gap*4; val start=(w-total)/2
         val by=boardRect.bottom+w*.065f; val bh=w*.12f
         val rects=mutableMapOf<String,RectF>()
         labels.forEachIndexed { idx,label ->
@@ -181,13 +202,14 @@ private class ChessView : View(context = AppContextHolder.context) {
                     pos = history.last().copyDeep()
                     gameFinished = false
                     lastMove = null
+                    lastCapture = false
                     announcedOpening = openingName()
                     message = "YOUR MOVE  •  WHITE"
                     selected = -1
                     targets = emptyList()
                 }
             }
-            "NEW GAME" -> { pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); gameFinished=false; lastMove=null; message="YOUR MOVE  •  WHITE" }
+            "NEW GAME" -> { pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); gameFinished=false; lastMove=null; lastCapture=false; message="YOUR MOVE  •  WHITE" }
             "HINT" -> {
                 val moves = legal(pos)
                 val best = if (moves.isNotEmpty()) chooseAi(pos) else null
@@ -198,6 +220,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                 }
             }
             "LEVEL" -> { difficulty = (difficulty + 1) % 3; message = "CAISSA • " + listOf("EASY","NORMAL","HARD")[difficulty] }
+            "HOME" -> { screen = "HOME"; selected = -1; targets = emptyList() }
         }; invalidate(); return true } }
         if(gameFinished || !boardRect.contains(e.x,e.y) || !pos.white) return true
         val f=((e.x-boardRect.left)/(boardRect.width/8)).toInt().coerceIn(0,7)
@@ -452,6 +475,7 @@ private class ChessView : View(context = AppContextHolder.context) {
 
     private fun completePlayerMove(move: Move) {
         playedMoves.add(uci(move))
+        lastCapture = pos.board[move.to] != ' ' || (pos.board[move.from].uppercaseChar() == 'P' && move.to == pos.ep)
         pos = apply(pos, move)
         lastMove = move
         history.add(pos.copyDeep())
@@ -465,6 +489,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                 if (!gameFinished && !pos.white && legal(pos).isNotEmpty()) {
                     val ai = chooseAi(pos)
                     playedMoves.add(uci(ai))
+                    lastCapture = pos.board[ai.to] != ' ' || (pos.board[ai.from].uppercaseChar() == 'P' && ai.to == pos.ep)
                     pos = apply(pos, ai)
                     lastMove = ai
                     history.add(pos.copyDeep())
