@@ -2,6 +2,14 @@ name: Chess Rules Unit Tests
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - "app/src/main/java/com/chessheroz/offline/ChessMoveRules.kt"
+      - "app/src/main/java/com/chessheroz/offline/ChessDrawRules.kt"
+      - "app/src/main/java/com/chessheroz/offline/MainActivity.kt"
+      - "app/src/test/**"
+      - "app/build.gradle.kts"
+      - ".github/workflows/chess-rules-tests.yml"
 
 jobs:
   chess-rules-tests:
@@ -14,5 +22,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
       - name: Run chess rules unit tests
         run: gradle testDebugUnitTest
