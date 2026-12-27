@@ -1060,7 +1060,7 @@ private class ChessView : View(context = AppContextHolder.context) {
             if (standPat > alpha) alpha = standPat
         }
         val moves = legal(s)
-        if (moves.isEmpty()) return if (checked) -100000 else if (inCheck(s)) 0 else evaluate(s)
+        if (moves.isEmpty()) return if (checked) -100000 else 0
         val tactical = if (checked) moves else moves.filter {
             s.board[it.to] != ' ' || (s.board[it.from].lowercaseChar() == 'p' && it.to == s.ep) || it.promotion != ' '
         }
