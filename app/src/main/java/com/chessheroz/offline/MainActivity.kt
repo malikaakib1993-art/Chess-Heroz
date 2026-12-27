@@ -128,12 +128,7 @@ private class ChessView : View(context = AppContextHolder.context) {
                 else { bg.style=Paint.Style.STROKE; bg.strokeWidth=cell*.07f; c.drawCircle(x+cell/2,y+cell/2,cell*.43f,bg); bg.style=Paint.Style.FILL }
             }
             val p=pos.board[i]
-            if(p!=' ') {
-                text.textSize=cell*.78f; text.typeface=Typeface.create("serif",Typeface.NORMAL)
-                text.color=if(p.isUpperCase()) 0xfffff3d9.toInt() else 0xff17131a.toInt()
-                text.setShadowLayer(cell*.035f,0f,cell*.025f,if(p.isUpperCase()) 0xff38271c.toInt() else 0xffe8cda0.toInt())
-                c.drawText(glyph[p]?:p.toString(),x+cell/2,y+cell*.78f,text); text.clearShadowLayer()
-            }
+            if(p!=' ') drawFantasyPiece(c, x + cell/2f, y + cell/2f, cell * .39f, p)
         }
         bg.color=0xffffc66d.toInt(); bg.style=Paint.Style.STROKE; bg.strokeWidth=2f
         c.drawRoundRect(boardRect,5f,5f,bg); bg.style=Paint.Style.FILL
@@ -227,6 +222,36 @@ private class ChessView : View(context = AppContextHolder.context) {
             } else if(p!=' '&&p.isUpperCase()){selected=sq;targets=legal(pos).filter{it.from==sq}} else {selected=-1;targets= emptyList()}
         }
         invalidate(); return true
+    }
+
+    private fun drawFantasyPiece(c: Canvas, cx: Float, cy: Float, r: Float, piece: Char) {
+        val lightSide = piece.isUpperCase()
+        val gold = if (lightSide) 0xffffdf9b.toInt() else 0xff4a3036.toInt()
+        val edge = if (lightSide) 0xff6b4328.toInt() else 0xffffbd62.toInt()
+        val shine = if (lightSide) 0xfffff4d8.toInt() else 0xffc78c59.toInt()
+        bg.style = Paint.Style.FILL
+        bg.color = 0x55000000
+        c.drawOval(cx-r*.62f,cy+r*.62f,cx+r*.62f,cy+r*.86f,bg)
+        bg.color = edge
+        c.drawRoundRect(cx-r*.58f,cy+r*.48f,cx+r*.58f,cy+r*.69f,r*.12f,r*.12f,bg)
+        bg.color = gold
+        c.drawRoundRect(cx-r*.48f,cy+r*.38f,cx+r*.48f,cy+r*.54f,r*.10f,r*.10f,bg)
+        val top = cy-r*.53f
+        when (piece.uppercaseChar()) {
+            'P' -> { c.drawOval(cx-r*.28f,top+r*.48f,cx+r*.28f,cy+r*.43f,bg); c.drawRoundRect(cx-r*.20f,cy-r*.03f,cx+r*.20f,cy+r*.45f,r*.12f,r*.12f,bg) }
+            'R' -> { c.drawRoundRect(cx-r*.34f,top+r*.43f,cx+r*.34f,cy+r*.45f,r*.08f,r*.08f,bg); c.drawRect(cx-r*.34f,top+r*.35f,cx-r*.17f,top+r*.52f,bg); c.drawRect(cx-r*.08f,top+r*.35f,cx+r*.08f,top+r*.52f,bg); c.drawRect(cx+r*.17f,top+r*.35f,cx+r*.34f,top+r*.52f,bg) }
+            'N' -> { val path=Path().apply { moveTo(cx-r*.35f,cy+r*.42f); lineTo(cx-r*.25f,top+r*.52f); lineTo(cx+r*.02f,top+r*.35f); lineTo(cx+r*.36f,top+r*.63f); lineTo(cx+r*.27f,cy+r*.42f); close() }; c.drawPath(path,bg); bg.color=shine; c.drawCircle(cx+r*.08f,top+r*.53f,r*.045f,bg) }
+            'B' -> { c.drawOval(cx-r*.28f,top+r*.32f,cx+r*.28f,cy+r*.46f,bg); c.drawLine(cx-r*.12f,top+r*.44f,cx+r*.13f,top+r*.62f,shine) }
+            'Q' -> { c.drawOval(cx-r*.34f,top+r*.40f,cx+r*.34f,cy+r*.45f,bg); for(i in -1..1) c.drawCircle(cx+i*r*.25f,top+r*(if(i==0) .31f else .42f),r*.10f,bg) }
+            'K' -> { c.drawOval(cx-r*.34f,top+r*.45f,cx+r*.34f,cy+r*.45f,bg); c.drawRect(cx-r*.055f,top+r*.13f,cx+r*.055f,top+r*.55f,bg); c.drawRect(cx-r*.22f,top+r*.28f,cx+r*.22f,top+r*.39f,bg) }
+        }
+        bg.color = edge
+        bg.style = Paint.Style.STROKE
+        bg.strokeWidth = maxOf(1.2f,r*.045f)
+        c.drawRoundRect(cx-r*.58f,cy+r*.48f,cx+r*.58f,cy+r*.69f,r*.12f,r*.12f,bg)
+        bg.style = Paint.Style.FILL
+        bg.color = shine
+        c.drawCircle(cx-r*.30f,cy+r*.52f,r*.035f,bg)
     }
 
     private fun drawCaissaEmblem(c: Canvas, cx: Float, cy: Float, radius: Float) {
