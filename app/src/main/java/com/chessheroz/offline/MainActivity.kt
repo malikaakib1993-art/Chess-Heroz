@@ -42,6 +42,7 @@ private class ChessView : View(context = AppContextHolder.context) {
     private var selected = -1
     private var targets = emptyList<Move>()
     private var message = "YOUR MOVE  •  WHITE"
+    private var difficulty = 1 // 0 Easy, 1 Normal, 2 Hard
     private var boardRect = RectF()
     private var buttonRects = emptyMap<String, RectF>()
     private val glyph = mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",
@@ -120,8 +121,8 @@ private class ChessView : View(context = AppContextHolder.context) {
         }
         bg.color=0xffffc66d.toInt(); bg.style=Paint.Style.STROKE; bg.strokeWidth=2f
         c.drawRoundRect(boardRect,5f,5f,bg); bg.style=Paint.Style.FILL
-        val labels=listOf("UNDO","NEW GAME","HINT")
-        val bw=w*.27f; val gap=w*.025f; val total=bw*3+gap*2; val start=(w-total)/2
+        val labels=listOf("UNDO","NEW GAME","HINT","LEVEL")
+        val bw=w*.22f; val gap=w*.015f; val total=bw*4+gap*3; val start=(w-total)/2
         val by=boardRect.bottom+w*.065f; val bh=w*.12f
         val rects=mutableMapOf<String,RectF>()
         labels.forEachIndexed { idx,label ->
@@ -129,7 +130,8 @@ private class ChessView : View(context = AppContextHolder.context) {
             bg.color=0xff39252a.toInt(); c.drawRoundRect(r,10f,10f,bg)
             bg.color=0xffffbd62.toInt(); bg.style=Paint.Style.STROKE; bg.strokeWidth=2f; c.drawRoundRect(r,10f,10f,bg); bg.style=Paint.Style.FILL
             text.color=0xffffd99a.toInt(); text.textSize=w*.032f; text.typeface=Typeface.create("sans-serif",Typeface.BOLD)
-            c.drawText(label,r.centerX(),r.centerY()+w*.012f,text)
+            val buttonLabel = if (label == "LEVEL") listOf("EASY","NORMAL","HARD")[difficulty] else label
+            c.drawText(buttonLabel,r.centerX(),r.centerY()+w*.012f,text)
         }
         buttonRects=rects
         text.color=0xff8f806f.toInt(); text.textSize=w*.027f; text.typeface=Typeface.create("sans-serif",Typeface.NORMAL)
@@ -156,6 +158,7 @@ private class ChessView : View(context = AppContextHolder.context) {
             }
             "NEW GAME" -> { pos=initial(); history.clear(); history.add(pos.copyDeep()); playedMoves.clear(); selected=-1; targets= emptyList(); message="YOUR MOVE  •  WHITE" }
             "HINT" -> { val moves=legal(pos); val best=moves.maxByOrNull{scoreMove(pos,it)}; if(best!=null){selected=best.from;targets=moves.filter{it.from==best.from};message="GOLDEN PATH • TRY A HIGHLIGHTED SQUARE"} }
+            "LEVEL" -> { difficulty = (difficulty + 1) % 3; message = "CAISSA • " + listOf("EASY","NORMAL","HARD")[difficulty] }
         }; invalidate(); return true } }
         if(!boardRect.contains(e.x,e.y)||!pos.white) return true
         val f=((e.x-boardRect.left)/(boardRect.width/8)).toInt().coerceIn(0,7)
@@ -346,7 +349,8 @@ private class ChessView : View(context = AppContextHolder.context) {
     }
     private fun chooseAi(s:Position):Move {
         val moves = legal(s)
-        return moves.maxByOrNull { m -> -search(apply(s, m), 2, -1_000_000, 1_000_000) } ?: moves.first()
+        val depth = difficulty + 1
+        return moves.maxByOrNull { m -> -search(apply(s, m), depth - 1, -1_000_000, 1_000_000) } ?: moves.first()
     }
 }
 private object AppContextHolder { lateinit var context: android.content.Context }
