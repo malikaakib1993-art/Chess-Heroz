@@ -132,13 +132,25 @@ internal class ChessEngine {
         else -> 0
     }
 
-    private fun scoreMove(s: Position, m: Move): Int {
+    private val killerMoves = Array(128) { arrayOfNulls<Move>(2) }
+    private val historyScores = IntArray(2 * 64 * 64)
+
+    private fun scoreMove(s: Position, m: Move, ply: Int = 0): Int {
         val moving = s.board[m.from]
         val target = if (moving.lowercaseChar() == 'p' && m.to == s.ep && s.board[m.to] == ' ') 'p' else s.board[m.to]
         val captureScore = if (target == ' ') 0 else 10000 + pieceValue(target) * 10 - pieceValue(moving)
         val promotionScore = if (m.promotion != ' ') 8000 + pieceValue(m.promotion) else 0
         val givesCheck = inCheck(apply(s, m))
-        return captureScore + promotionScore + if (givesCheck) 500 else 0
+        val quiet = target == ' ' && m.promotion == ' '
+        val sideIndex = if (s.white) 0 else 1
+        val killerBonus = if (quiet && ply in killerMoves.indices) when (m) {
+            killerMoves[ply][0] -> 7_000
+            killerMoves[ply][1] -> 6_000
+            else -> 0
+        } else 0
+        val historyIndex = sideIndex * 4096 + m.from * 64 + m.to
+        val historyBonus = if (quiet) historyScores[historyIndex] else 0
+        return captureScore + promotionScore + killerBonus + historyBonus + if (givesCheck) 500 else 0
     }
 
     private fun evaluate(s: Position): Int {
@@ -187,7 +199,19 @@ internal class ChessEngine {
     private val transpositionTable = LinkedHashMap<String, SearchEntry>(4096, 0.75f, true)
     private val transpositionLimit = 120_000
 
-    private fun search(s: Position, depth: Int, alphaStart: Int, beta: Int): Int {
+    private fun rememberQuietCutoff(s: Position, move: Move, ply: Int, depth: Int) {
+        if (s.board[move.to] != ' ' || move.promotion != ' ' ||
+            (s.board[move.from].lowercaseChar() == 'p' && move.to == s.ep)) return
+        if (ply in killerMoves.indices && killerMoves[ply][0] != move) {
+            killerMoves[ply][1] = killerMoves[ply][0]
+            killerMoves[ply][0] = move
+        }
+        val sideIndex = if (s.white) 0 else 1
+        val index = sideIndex * 4096 + move.from * 64 + move.to
+        historyScores[index] = (historyScores[index] + depth * depth).coerceAtMost(200_000)
+    }
+
+    private fun search(s: Position, depth: Int, alphaStart: Int, beta: Int, ply: Int = 0): Int {
         checkStopped()
         if (depth <= 0) return quiescence(s, alphaStart, beta, 5)
         val moves = legal(s)
@@ -205,18 +229,21 @@ internal class ChessEngine {
         }
         val originalAlpha = alpha
         val ordered = if (cached?.bestMove != null) {
-            moves.sortedWith(compareByDescending<Move> { it == cached.bestMove }.thenByDescending { scoreMove(s, it) })
-        } else moves.sortedByDescending { scoreMove(s, it) }
+            moves.sortedWith(compareByDescending<Move> { it == cached.bestMove }.thenByDescending { scoreMove(s, it, ply) })
+        } else moves.sortedByDescending { scoreMove(s, it, ply) }
         var best = -1_000_000
         var bestMove: Move? = null
         for (move in ordered) {
-            val value = -search(apply(s, move), depth - 1, -beta, -alpha)
+            val value = -search(apply(s, move), depth - 1, -beta, -alpha, ply + 1)
             if (value > best) {
                 best = value
                 bestMove = move
             }
             if (value > alpha) alpha = value
-            if (alpha >= beta) break
+            if (alpha >= beta) {
+                rememberQuietCutoff(s, move, ply, depth)
+                break
+            }
         }
         val bound = when {
             best <= originalAlpha -> 2
@@ -240,6 +267,8 @@ internal class ChessEngine {
         val moves = legal(s)
         if (moves.isEmpty()) return null
         transpositionTable.clear()
+        killerMoves.forEach { it[0] = null; it[1] = null }
+        historyScores.fill(0)
         // Keep conversion bounded; callers cannot accidentally wrap the monotonic deadline.\n        val boundedMillis = timeLimitMs.coerceIn(0L, 60_000L)\n        deadline = System.nanoTime() + boundedMillis * 1_000_000L
         var bestMove = moves.first()
         val maxDepth = difficulty + 2
