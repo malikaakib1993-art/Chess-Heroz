@@ -58,6 +58,25 @@ class TournamentTest {
         for (bad in listOf("", "CUP", "CUP|A,B|", "CUP|A,B|1,A,C,", "X|A,B|1,A,B,", "CUP|A,B|x,A,B,")) assertNull(bad, Tournament.load(bad))
     }
 
+    @Test fun loadRejectsCorruptPlayerAndMatchData() {
+        val invalid = listOf(
+            "CUP|A|1,A,A,",
+            "CUP|A,A|1,A,A,",
+            "CUP|A,B|0,A,B,",
+            "CUP|A,B|1,A,C,",
+            "CUP|A,B|1,A,B,BYE",
+            "CUP|A,B|1,A,A,",
+            "CUP|A,B|1,A,B,INVALID",
+            "CUP|A,B|1,A,B,;2,A,B,",
+            "LEAGUE|A,B|1,A,A,"
+        )
+        invalid.forEach { assertNull("Should reject: $it", Tournament.load(it)) }
+    }
+
+    @Test(expected = IllegalArgumentException::class) fun createRejectsPlayerNamesWithSaveDelimiters() {
+        Tournament.create(true, listOf("A,ONE", "B"))
+    }
+
     @Test(expected = IllegalArgumentException::class) fun aMatchCannotBeRecordedTwice() {
         val t = Tournament.create(false, names.take(3), Random(1))
         val first = t.next!!
