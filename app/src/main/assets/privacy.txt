@@ -1,0 +1,18 @@
+Obsidian Gambit works without an account, shows no ads and contains no tracking or statistics.
+
+On your phone
+Your name in the game, ratings, settings, saved games and the engines you add are kept on your phone. If you use Android's backup, Google may store a copy in your own account. Uninstalling the game deletes them from the phone.
+
+Online matches
+Only when you press PLAY, look for a rival, or open or join a room, the game connects to a message server (EMQX, HiveMQ or Mosquitto, run by other companies). It sends the name you typed, your rating, your moves, your clock and whether SELENE is playing. Your rival sees these. The code of your engines is never sent.
+In a room, these messages are encrypted with the room code, so only somebody with the code can read them. When you search for any rival, the room code is exchanged in a public lobby, so others could read that match. Please do not use your real name.
+As with any internet connection, the server sees your IP address. We do not store matches or names.
+
+Children
+The game does not ask for age, contacts, location, photos or payments.
+
+Your choice
+You can play against the computer without internet through PRACTICE. To delete everything, clear the data of the game in Android's settings or uninstall it.
+
+Questions
+Write to the contact address on the game's page in the store.

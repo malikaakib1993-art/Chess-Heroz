@@ -175,4 +175,14 @@ class OnlineTest {
         wait("message after reconnect") { b.send("t", "again".toByteArray()); Thread.sleep(50); "again" in got }
         a.close(); b.close(); server.socket.close()
     }
+
+    @Test fun rivalIsToldWhenTheOracleHelps() {
+        val bus = Bus(); val (a, b) = room(bus)
+        b.events.clear()
+        a.match.helped = true; a.session.sync(); bus.run(3)
+        assertEquals("told once, although the state is repeated", 1, b.events.count { it.kind == OnlineMatch.Kind.HELPED })
+        assertTrue(b.match.peerHelped); assertFalse(a.match.peerHelped)
+        a.match.helped = false; a.session.sync(); bus.run(1)
+        assertFalse(b.match.peerHelped)
+    }
 }

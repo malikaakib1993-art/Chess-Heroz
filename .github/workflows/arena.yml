@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/arena.yml'
       - 'scripts/arena_check.py'
+      - 'app/build.gradle.kts'
+      - 'app/src/main/AndroidManifest.xml'
       - 'app/src/main/assets/engine/**'
       - 'app/src/main/java/com/chessheroz/offline/Arena*.kt'
       - 'app/src/main/java/com/chessheroz/offline/MatchView.kt'
@@ -28,8 +30,8 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
-      - run: gradle testDebugUnitTest assembleDebug
+          gradle-version: '8.11.1'
+      - run: gradle testDebugUnitTest assembleDebug && pip install --quiet chess
       - name: Allow hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -38,7 +40,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 28
         with:
-          api-level: 34
+          api-level: 36
           arch: x86_64
           target: default
           profile: pixel_6

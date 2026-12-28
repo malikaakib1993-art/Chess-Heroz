@@ -9,7 +9,7 @@ internal class Profile(val name: String, val engine: Boolean, val rating: Int)
  * a lost message or a short break in the connection repairs itself. Every move is checked by both.
  */
 internal class OnlineMatch(val host: Boolean, private val me: Profile, private val random: Random = Random.Default) {
-    enum class Kind { JOINED, STARTED, MOVE, DRAW_OFFER, DRAWN, RESIGNED, FLAGGED, FULL }
+    enum class Kind { JOINED, STARTED, MOVE, DRAW_OFFER, DRAWN, RESIGNED, FLAGGED, HELPED, FULL }
     class Event(val kind: Kind, val move: String = "")
 
     companion object {
@@ -32,6 +32,10 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
     private var offeredAt = -1
     private var peerOfferedAt = -1
     private var wanted = 1
+    /** True while SELENE plays for the person on this phone; the rival is told. */
+    var helped = false
+    var peerHelped = false
+        private set
     private var peerWanted = 1
     var peerClock = ChessClock.START
         private set
@@ -43,7 +47,7 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
     val rivalOfferedDraw get() = peerOfferedAt >= 0 && moves.size - peerOfferedAt in 0..1
 
     fun line(myClockMs: Long): String = listOf(VERSION, id, peerId, if (host) "H" else "G", game, if (hostWhite) 1 else 0,
-        me.name, if (me.engine) "E" else "P", me.rating, moves.joinToString(" "), myClockMs, end, offeredAt, wanted).joinToString("|")
+        me.name, if (me.engine) "E" else if (helped) "S" else "P", me.rating, moves.joinToString(" "), myClockMs, end, offeredAt, wanted).joinToString("|")
 
     /** Adds a move of this phone; false if it is not this phone's turn or the move is not legal. */
     fun play(move: String): Boolean = myTurn && add(move)
@@ -84,6 +88,7 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
         peerClock = ChessClock.START
         wanted = game
         peerWanted = game
+        helped = false; peerHelped = false
     }
 
     /** Takes a line from the other phone and tells what it changed. Damaged or foreign lines are ignored. */
@@ -98,6 +103,9 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
         val offer = f[12].toIntOrNull()?.takeIf { it in -1..512 } ?: return emptyList()
         val want = f[13].toIntOrNull()?.takeIf { it in 1..theirGame + 1 } ?: return emptyList()
         if (f[11] !in setOf("", "RESIGN", "FLAG", "DRAW")) return emptyList()
+        val theyAreHelped = f[7] == "S"
+        if (theyAreHelped && !peerHelped) events.add(Event(Kind.HELPED))
+        peerHelped = theyAreHelped
         val theirs = if (f[9].isEmpty()) emptyList() else f[9].split(" ")
         if (theirs.size > 512 || theirs.any { !it.matches(Regex("[a-h][1-8][a-h][1-8][qrbn]?")) }) return emptyList()
         if (theirGame == game + 1 && theirs.isNotEmpty()) return emptyList()

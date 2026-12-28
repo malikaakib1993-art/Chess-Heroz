@@ -235,6 +235,9 @@ class ArenaActivity : Activity() {
             val room = RoomCode.clean(code.text.toString())
             if (room == null) say("A room code has 6 letters and numbers.") else { ready(); online(room, false) }
         })
+        put(button("Privacy") {
+            AlertDialog.Builder(context).setTitle("Privacy").setMessage(assets.open("privacy.txt").bufferedReader().use { it.readText() }).setPositiveButton("Close", null).show()
+        }, 28)
     }
 
     // ---------------------------------------------------------------- editor
