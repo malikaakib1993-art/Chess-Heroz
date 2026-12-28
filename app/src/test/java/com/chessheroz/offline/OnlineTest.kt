@@ -46,6 +46,16 @@ class OnlineTest {
         }
     }
 
+    @Test fun roomCodesValidateServerAndRejectInvalidCreation() {
+        assertEquals(0, RoomCode.server("A23456"))
+        assertEquals(1, RoomCode.server("B23456"))
+        assertEquals(2, RoomCode.server("C23456"))
+        for (server in -1..3) if (server !in 0..2) {
+            try { RoomCode.create(server, Random(1)); fail("server $server") } catch (_: IllegalArgumentException) { }
+        }
+        try { RoomCode.server("bad"); fail("invalid room code") } catch (_: IllegalArgumentException) { }
+    }
+
     @Test fun roomGameEvenWhenHalfTheMessagesAreLost() {
         for (seed in 0..5) {
             val r = Random(seed); val bus = Bus { it > 6 && r.nextBoolean() }
