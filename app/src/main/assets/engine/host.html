@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; connect-src 'none'">
+</head><body><script>
+// One worker per engine. This page alone can talk to the app; the engines only see their worker.
+var parts = {}, workers = {}, asked = {};
+function tell(id, ticket, kind, a, b) { app.post(id, ticket, kind, String(a), Number(b) || 0); }
+function stop(id) { if (workers[id]) { workers[id].terminate(); delete workers[id]; } if (asked[id]) { clearTimeout(asked[id].timer); delete asked[id]; } }
+function stopAll() { Object.keys(workers).forEach(stop); }
+function start(id, code) {
+  var lines = (parts.chess + '\n' + parts.worker).split('\n').length;
+  var text = parts.chess + '\n' + parts.worker + '\n' + code + '\n;self.__choose = typeof chooseMove === "function" ? chooseMove : null;';
+  var url = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
+  var worker = workers[id] = new Worker(url);
+  worker.onmessage = function (event) {
+    var m = event.data || {}, ask = asked[id];
+    if (!ask || workers[id] !== worker) return;
+    if (m.info) return tell(id, ask.ticket, 'info', m.info[0], m.info[1]);
+    if (m.ticket !== ask.ticket) return;
+    clearTimeout(ask.timer); delete asked[id];
+    if (m.error) tell(id, ask.ticket, 'error', m.error); else tell(id, ask.ticket, 'move', m.move, m.used);
+  };
+  worker.onerror = function (event) {
+    if (event.preventDefault) event.preventDefault();
+    var ask = asked[id], line = event.lineno > lines ? ' (line ' + (event.lineno - lines) + ')' : '';
+    stop(id);
+    if (ask) tell(id, ask.ticket, 'error', String(event.message || 'The code does not run') + line);
+  };
+}
+function ask(id, code, game, ticket, limit) {
+  if (asked[id]) stop(id);
+  if (!workers[id]) start(id, code);
+  game.ticket = ticket;
+  asked[id] = { ticket: ticket, timer: setTimeout(function () { stop(id); tell(id, ticket, 'late', '', limit); }, limit) };
+  workers[id].postMessage(game);
+}
+</script></body></html>

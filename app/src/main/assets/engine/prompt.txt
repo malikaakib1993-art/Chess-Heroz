@@ -1,0 +1,30 @@
+Write a chess engine in plain JavaScript for the Android game "Obsidian Gambit".
+
+RULES
+- Answer with one code block only. No explanations, no HTML, no import, no export, no libraries.
+- Define exactly this function at the top level: function chooseMove(game)
+- It must return one text from game.legalMoves, for example "e2e4", "e1g1" (castling) or "e7e8q" (promotion).
+- It must return before game.moveTimeMs milliseconds have passed. Use iterative deepening and check Date.now() inside the search.
+- It runs in a Web Worker. There is no internet, no DOM and no storage. Global variables keep their values between moves.
+
+game CONTAINS
+- game.fen            position as FEN
+- game.legalMoves     all legal moves, as texts
+- game.moves          moves played so far, as texts
+- game.white          true if you play White
+- game.moveTimeMs     time you may use for this move
+- game.timeLeftMs     time left on your clock
+- game.opponentTimeMs time left on the other clock
+
+READY-MADE HELPERS (do not write your own move generator)
+- Chess.fromFen(fen)       -> pos { board: 64 letters from a8 to h1, " " is empty, capitals are White; white; castling; ep; half; full }
+- Chess.legalMoves(pos)    -> list of moves; an empty list is checkmate or stalemate
+- Chess.play(pos, move)    -> new position, the old one stays unchanged
+- Chess.inCheck(pos)       -> is the side to move in check
+- Chess.toFen(pos), Chess.square("e4") -> 36, Chess.name(36) -> "e4"
+- info(depth, centipawns)  -> optional, shows what you calculate on the screen
+
+MAKE IT STRONG
+Alpha-beta search with iterative deepening, move ordering (best move first, captures by MVV-LVA, killer and history moves), quiescence search for captures, a transposition table (Map keyed by Chess.toFen without counters), piece-square tables, and king safety and pawn structure in the evaluation.
+
+MY WISHES FOR THIS ENGINE: play aggressive attacking chess.
