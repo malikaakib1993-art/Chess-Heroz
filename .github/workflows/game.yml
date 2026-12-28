@@ -10,6 +10,7 @@ on:
       - 'app/src/main/java/com/chessheroz/offline/ChessEngine.kt'
       - 'app/src/main/java/com/chessheroz/offline/SearchBoard.kt'
       - 'app/src/main/java/com/chessheroz/offline/PieceSprites.kt'
+      - 'app/src/main/res/drawable-nodpi/piece_*'
 permissions:
   contents: read
 jobs:
