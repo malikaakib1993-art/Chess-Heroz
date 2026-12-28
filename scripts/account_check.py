@@ -66,6 +66,8 @@ def top(): return adb('shell', 'dumpsys', 'activity', 'activities').split('Resum
 
 
 os.makedirs('shots', exist_ok=True)
+# A stuck launcher of the emulator must not put its message over the game.
+adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')
 subprocess.run(['adb', 'install', '-r', 'app/build/outputs/apk/debug/app-debug.apk'], check=True)
 adb('root'); time.sleep(4); adb('wait-for-device'); adb('logcat', '-c')
 
@@ -103,5 +105,5 @@ adb('shell', 'am', 'force-stop', APP); start()
 check('a guest is not asked again', 'MainActivity' in top())
 
 errors = adb('logcat', '-d', '-s', 'AndroidRuntime:E', 'ActivityManager:E'); open('shots/errors.txt', 'w').write(errors)
-check('no crash', not re.search(r'FATAL|ANR in', errors))
+check('no crash', not re.search(rf'FATAL|ANR in {APP}', errors))
 sys.exit(1 if failed else 0)

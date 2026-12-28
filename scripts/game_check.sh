@@ -5,6 +5,8 @@ APP=com.obsidiangambit.chess
 PREFS=chess_heroz_preferences.xml
 failed=0
 mkdir -p shots
+# A stuck launcher of the emulator must not put its message over the game.
+adb shell settings put global hide_error_dialogs 1
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
 cat > "/tmp/$PREFS" <<'XML'
@@ -39,5 +41,5 @@ adb shell input tap $((w / 2)) $((h * 62 / 100)); sleep 5
 adb exec-out screencap -p > shots/play.png
 if adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q ArenaActivity; then echo "PLAY opens the match screen"; else echo "FAILED: PLAY does not open the match screen"; failed=1; fi
 adb logcat -d -s AndroidRuntime:E ActivityManager:E | tee shots/errors.txt | tail -20
-grep -qE 'FATAL|ANR in' shots/errors.txt && failed=1
+grep -qE "FATAL|ANR in $APP" shots/errors.txt && failed=1
 exit $failed
