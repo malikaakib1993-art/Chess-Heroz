@@ -175,7 +175,6 @@ private class ChessView : View(AppContextHolder.context) {
     private val searchExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var activeSearch: Any? = null
     private var stopSearch: () -> Unit = {}
-    private val installedEngines = emptyList<String>()
     private var whiteId = Engines.YOU
     private var blackId = GothicArt.QUEEN
     /** Engine picked by the player, or empty for the selected ruler. */
@@ -1316,7 +1315,7 @@ private class ChessView : View(AppContextHolder.context) {
             }
             "PRACTICE" -> {
                 heading("PRACTICE", "CHOOSE YOUR RIVAL")
-                val rivals = listOf(GothicArt.QUEEN, GothicArt.KING) + installedEngines
+                val rivals = listOf(GothicArt.QUEEN, GothicArt.KING)
                 rivals.forEachIndexed { index, id ->
                     val x = w * (.05f + index % 3 * .31f); val y = h * (.185f + index / 3 * .1f)
                     val r = RectF(x, y, x + w * .28f, y + h * .092f)
@@ -1343,20 +1342,7 @@ private class ChessView : View(AppContextHolder.context) {
                 item("BACK", "BACK TO HOME", back, 4, size = .034f)
             }
             "TOURNAMENT" -> drawTournament(c, w, h, now, rects, ::heading) { name, label, rect, order, active, size -> item(name, label, rect, order, active, size) }
-            "CREDITS" -> {
-                heading("ENGINES", "TAP ONE FOR ITS LICENCE AND SOURCE CODE")
-                Engines.all.forEachIndexed { index, engine ->
-                    val top = h * (.18f + index * .066f)
-                    val r = RectF(w * .06f, top, w * .94f, top + h * .060f)
-                    rects["LICENCE_${engine.id}"] = r
-                    art.panel(c, r, w, active = isPressed(r))
-                    art.guardian(c, engine.id, r.left + w * .070f, r.centerY(), w * .034f, now, false)
-                    art.label(c, "${engine.title} ${engine.version}", r.left + w * .14f, r.centerY() - h * .003f, w * .034f, GothicArt.IVORY, w * .45f, bold = true, left = true)
-                    art.label(c, "By ${engine.author}", r.left + w * .14f, r.centerY() + h * .017f, w * .025f, GothicArt.MUTED, w * .50f, left = true)
-                    art.label(c, engine.licence, r.right - w * .10f, r.centerY() + w * .010f, w * .028f, GothicArt.GOLD, w * .16f, bold = true)
-                }
-                item("BACK_SETTINGS", "BACK", back, 4, size = .034f)
-            }
+
             "COLLECTION" -> {
                 heading("COLLECTION", "${unlockedOpenings.size} OF ${Openings.all.size} OPENINGS UNLOCKED")
                 art.crown(c, w * .84f, h * .045f, w * .026f)
@@ -1421,7 +1407,7 @@ private class ChessView : View(AppContextHolder.context) {
             heading("TOURNAMENT", "EVERY MATCH: 10 MINUTES EACH")
             val field = if (setupJoin) 3 else 2
             val players = min(setupSize, field)
-            art.guardian(c, if (setupJoin) Engines.YOU else installedEngines.firstOrNull() ?: GothicArt.KING, w / 2f, h * .27f, w * .14f, now)
+            art.guardian(c, if (setupJoin) Engines.YOU else GothicArt.KING, w / 2f, h * .27f, w * .14f, now)
             val games = if (setupCup) players - 1 else players * (players - 1) / 2
             item("SETUP_KIND", if (setupCup) "CUP  •  LOSER IS OUT" else "LEAGUE  •  ALL MEET ALL", RectF(w * .09f, h * .385f, w * .91f, h * .455f), 0, false, .036f)
             item("SETUP_MODE", if (setupJoin) "YOU JOIN IN" else "ENGINES ONLY  •  WATCH", RectF(w * .09f, h * .475f, w * .91f, h * .545f), 1, false, .036f)
