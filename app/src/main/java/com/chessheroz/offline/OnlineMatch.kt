@@ -95,7 +95,7 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
     fun receive(line: String): List<Event> {
         val f = line.split("|")
         if (f.size != 14 || f[0] != VERSION || f[1] == id || !f[1].matches(Regex("[0-9a-f]{8}"))) return emptyList()
-        if (f[3] !in setOf("H", "G") || (f[3] == "H") == host || f[5] !in setOf("0", "1") || f[7] !in setOf("E", "P")) return emptyList()
+        if (f[3] !in setOf("H", "G") || (f[3] == "H") == host || f[5] !in setOf("0", "1") || f[7] !in setOf("E", "P", "S")) return emptyList()
         if (peerId.isNotEmpty() && f[1] != peerId) return emptyList()
         if (f[2].isNotEmpty() && f[2] != id) return listOf(Event(Kind.FULL))
         val theirGame = f[4].toIntOrNull()?.takeIf { it in 0..game + 1 } ?: return emptyList()
@@ -103,12 +103,10 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
         val offer = f[12].toIntOrNull()?.takeIf { it in -1..512 } ?: return emptyList()
         val want = f[13].toIntOrNull()?.takeIf { it in 1..theirGame + 1 } ?: return emptyList()
         if (f[11] !in setOf("", "RESIGN", "FLAG", "DRAW")) return emptyList()
-        val theyAreHelped = f[7] == "S"
-        if (theyAreHelped && !peerHelped) events.add(Event(Kind.HELPED))
-        peerHelped = theyAreHelped
         val theirs = if (f[9].isEmpty()) emptyList() else f[9].split(" ")
         if (theirs.size > 512 || theirs.any { !it.matches(Regex("[a-h][1-8][a-h][1-8][qrbn]?")) }) return emptyList()
-        if (theirGame == game + 1 && theirs.isNotEmpty()) return emptyList()
+        // The host can have made the first move already when the message about the start was lost.
+        if (theirGame == game + 1 && theirs.size > 1) return emptyList()
         var verified = ChessRules.initial()
         for (name in theirs) {
             val legal = ChessRules.legal(verified).firstOrNull { ChessRules.uci(it) == name } ?: return emptyList()
@@ -125,6 +123,9 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
         if (theirGame == game) peerWanted = maxOf(peerWanted, want.coerceAtMost(game + 1))
         if (host && begin()) { events.add(Event(Kind.STARTED)); return events }
         if (game == 0 || theirGame != game) return events
+        val theyAreHelped = f[7] == "S"
+        if (theyAreHelped && !peerHelped) events.add(Event(Kind.HELPED))
+        peerHelped = theyAreHelped
         if (theirs.size == moves.size + 1 && !myTurn && theirs.subList(0, moves.size) == moves && add(theirs.last())) {
             events.add(Event(Kind.MOVE, theirs.last()))
         }

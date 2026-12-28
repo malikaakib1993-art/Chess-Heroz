@@ -185,4 +185,19 @@ class OnlineTest {
         a.match.helped = false; a.session.sync(); bus.run(1)
         assertFalse(b.match.peerHelped)
     }
+
+    @Test fun matchStartsAlthoughTheFirstMessageAboutItIsLost() {
+        // The host starts and moves at once; the guest hears of both in one message.
+        for (seed in 1..40) {
+            val host = OnlineMatch(true, Profile("ANNA", false, 1500), Random(seed)); val guest = OnlineMatch(false, Profile("BEN", false, 1500), Random(seed + 100))
+            guest.receive(host.line(ChessClock.START)); host.receive(guest.line(ChessClock.START))
+            assertEquals(1, host.game)
+            if (!host.iAmWhite) continue
+            assertTrue(host.play("e2e4"))
+            val events = guest.receive(host.line(ChessClock.START)).map { it.kind }
+            assertEquals(listOf(OnlineMatch.Kind.STARTED, OnlineMatch.Kind.MOVE), events); assertEquals(listOf("e2e4"), guest.moves)
+            return
+        }
+        fail("no game with the host as White")
+    }
 }
