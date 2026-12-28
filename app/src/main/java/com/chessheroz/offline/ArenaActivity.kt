@@ -30,9 +30,18 @@ import java.io.File
 /**
  * The player's own engines: add them, test them, let them play each other, LYRA or a rival online.
  * Engines written by an AI stay on this phone; only moves, a name and a rating go to the rival.
+ *
+ * With [PLAY] it starts a match at once: against somebody who is looking for a game too, or else against LYRA or ORION.
  */
 class ArenaActivity : Activity() {
-    private companion object { const val OPEN_FILE = 7; const val YOU = "YOU"; const val LYRA = "LYRA" }
+    companion object {
+        const val PLAY = "play"
+        private const val OPEN_FILE = 7
+        private const val YOU = "YOU"
+        private const val LYRA = "LYRA"
+        /** How long PLAY looks for a person before the computer steps in. */
+        private const val PATIENCE = 12_000L
+    }
 
     private val folder by lazy { File(filesDir, "engines") }
     private val settings by lazy { getSharedPreferences("chess_heroz_preferences", MODE_PRIVATE) }
@@ -44,11 +53,14 @@ class ArenaActivity : Activity() {
     private var session: OnlineSession? = null
     private var link: OnlineLink? = null
     private var me = YOU
+    private var lastChance = false
     private var again: () -> Unit = {}
     private var back: () -> Unit = { finish() }
     private var codeField: EditText? = null
     private var waitingText: TextView? = null
     private var tests = 0
+    private val direct by lazy { intent.getBooleanExtra(PLAY, false) }
+    private val stepIn = Runnable { computerStepsIn() }
     private val pulse = object : Runnable {
         override fun run() { val open = session ?: return; open.tick(SystemClock.elapsedRealtime()); showWaiting(); main.postDelayed(this, 1_000L) }
     }
@@ -72,7 +84,7 @@ class ArenaActivity : Activity() {
             insets
         }
         setContentView(root)
-        menu()
+        if (direct) playNow() else menu()
     }
 
     override fun onPause() { super.onPause(); match?.pause(); sounds.pause() }
@@ -165,10 +177,18 @@ class ArenaActivity : Activity() {
         (if (people) listOf(YOU to "You") else emptyList()) + PlayerEngines.all.map { it.id to it.title } +
             (if (rulers) listOf("Easy", "Normal", "Hard").mapIndexed { i, level -> "$LYRA$i" to "Lyra, $level" } else emptyList())
 
-    private fun seat(id: String): Seat {
-        if (id.startsWith(LYRA)) { val level = id.last() - '0'; return Seat(Seat.Kind.RULER, id, "LYRA ${listOf("EASY", "NORMAL", "HARD")[level]}", Record.ruler(level), 0xff6a2a55.toInt(), level = level) }
-        val engine = PlayerEngines.find(id) ?: return Seat(Seat.Kind.PERSON, YOU, myName(), record(YOU).rating, 0xff2f6fb0.toInt())
-        return Seat(Seat.Kind.ENGINE, id, engine.title, record(id).rating, engine.color, engine)
+    /** The player [id] for a match against [rival]; [ruler] names the computer's figure. */
+    private fun seat(id: String, rival: String = "", ruler: String = ""): Seat {
+        val beaten = settings.getInt("beaten_${id}_$rival", 0)
+        if (id.startsWith(LYRA)) {
+            val level = id.last() - '0'
+            return Seat(Seat.Kind.RULER, id, ruler.ifEmpty { "LYRA ${listOf("EASY", "NORMAL", "HARD")[level]}" }, Record.ruler(level), 0xff6a2a55.toInt(), level = level,
+                streak = record("ruler_$id").streak, beaten = beaten, portrait = ruler.ifEmpty { GothicArt.QUEEN })
+        }
+        val engine = PlayerEngines.find(id)
+        val own = record(if (engine == null) YOU else id)
+        return if (engine == null) Seat(Seat.Kind.PERSON, YOU, myName(), own.rating, 0xff2f6fb0.toInt(), streak = own.streak, beaten = beaten, portrait = GothicArt.PLAYER)
+        else Seat(Seat.Kind.ENGINE, id, engine.title, own.rating, engine.color, engine, streak = own.streak, beaten = beaten)
     }
 
     // ---------------------------------------------------------------- menu
@@ -330,7 +350,7 @@ class ArenaActivity : Activity() {
     private fun play(white: Seat, black: Seat, online: OnlineSession?) {
         endMatch()
         codeField = null; waitingText = null
-        val view = MatchView(this, white, black, js, sounds, online, onResult = { rate(white, black, it) }, onLeave = { leave() }, onAgain = { again() })
+        val view = MatchView(this, white, black, js, sounds, online, onOpening = { reward(it) }, onResult = { rate(white, black, it) }, onLeave = { leave() }, onAgain = { again() })
         match = view
         back = { view.askToLeave() }
         root.removeAllViews()
@@ -338,22 +358,58 @@ class ArenaActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
-    private fun leave() { closeSession(); menu() }
+    private fun leave() { closeSession(); if (direct) { endMatch(); finish() } else menu() }
+
+    private fun playNow() {
+        me = YOU
+        online(null, true)
+        main.postDelayed(stepIn, PATIENCE)
+    }
+
+    /** Nobody was found in time: the chosen ruler plays, at the level of the settings. */
+    private fun computerStepsIn() {
+        if (match != null) return
+        // Two phones that have just found each other get a little more time.
+        if (session?.match != null && session?.match?.peer == null && !lastChance) { lastChance = true; main.postDelayed(stepIn, PATIENCE / 2); return }
+        lastChance = false
+        closeSession()
+        val level = settings.getInt("difficulty", 1).coerceIn(0, 2)
+        val ruler = if (settings.getString("selected_avatar", "") == GothicArt.KING) GothicArt.KING else GothicArt.QUEEN
+        val mine = seat(YOU, "$LYRA$level"); val other = seat("$LYRA$level", YOU, ruler)
+        again = { playNow() }
+        if (kotlin.random.Random.nextBoolean()) play(mine, other, null) else play(other, mine, null)
+    }
+
+    /** Pays the crowns for an opening the player shows for the first time; 0 if it is known already. */
+    private fun reward(name: String): Int {
+        val known = settings.getString("unlocked_openings", "").orEmpty().split("|").filter { it.isNotEmpty() }
+        val opening = Openings.all.firstOrNull { it.name == name } ?: return 0
+        if (name in known) return 0
+        settings.edit().putString("unlocked_openings", (known + name).joinToString("|")).putInt("crowns", settings.getInt("crowns", 0) + opening.reward).apply()
+        return opening.reward
+    }
 
     private fun local(white: String, black: String) {
         again = { local(black, white) }
-        play(seat(white), seat(black), null)
+        play(seat(white, black), seat(black, white), null)
     }
 
-    /** Ratings of this phone's people and engines; LYRA's and the rival's are not changed here. */
-    private fun rate(white: Seat, black: Seat, game: ArenaGame) {
+    /** New records after a match. The computer's rating is fixed and the rival's is kept on his phone. */
+    private fun rate(white: Seat, black: Seat, game: ArenaGame): Map<String, Record> {
         // A match of an engine against itself says nothing.
-        if (white.id == black.id) return
+        if (white.id == black.id) return emptyMap()
         val score = when (game.winner) { true -> 1.0; false -> .0; null -> .5 }
-        val edit = settings.edit()
-        for ((player, other, points) in listOf(Triple(white, black, score), Triple(black, white, 1.0 - score)))
-            if (player.kind == Seat.Kind.PERSON || player.kind == Seat.Kind.ENGINE) edit.putString("arena_${player.id}", record(player.id).after(points, other.rating).save())
+        val edit = settings.edit(); val changed = HashMap<String, Record>()
+        for ((player, other, points) in listOf(Triple(white, black, score), Triple(black, white, 1.0 - score))) {
+            if (player.kind == Seat.Kind.REMOTE) continue
+            val ruler = player.kind == Seat.Kind.RULER; val key = if (ruler) "ruler_${player.id}" else player.id
+            val now = record(key).after(points, other.rating).let { if (ruler) it.copy(rating = player.rating) else it }
+            changed[player.id] = now
+            edit.putString("arena_$key", now.save())
+            if (points == 1.0 && other.kind != Seat.Kind.REMOTE) edit.putInt("beaten_${player.id}_${other.id}", settings.getInt("beaten_${player.id}_${other.id}", 0) + 1)
+        }
         edit.apply()
+        return changed
     }
 
     // ---------------------------------------------------------------- online
@@ -368,18 +424,27 @@ class ArenaActivity : Activity() {
         open = OnlineSession(Profile(player.title, player.kind == Seat.Kind.ENGINE, player.rating), link, code, quick)
         session = open
         this.link = link
-        again = { val current = session; if (current?.match?.rematch() == true) started() ; current?.sync() }
-        page(if (quick) "Now matching" else "Room", { leave() }) {
-            val knight = ImageView(context).apply {
-                setImageResource(R.drawable.piece_w_n)
-                startAnimation(AlphaAnimation(.35f, 1f).apply { duration = 900; repeatCount = Animation.INFINITE; repeatMode = Animation.REVERSE })
-            }
-            addView(knight, LinearLayout.LayoutParams(-1, dp(220)).apply { topMargin = dp(60) })
-            waitingText = text("", 18f).apply { gravity = Gravity.CENTER }.also { put(it, 24) }
-            put(button("Cancel") { leave() }, 32)
-        }
+        again = { val current = session; if (current?.match?.rematch() == true) started(); current?.sync() }
+        waiting()
         showWaiting()
         main.post(pulse)
+    }
+
+    /** Black screen with a glowing knight while a rival is looked for. */
+    private fun waiting() {
+        endMatch()
+        codeField = null
+        back = { leave() }
+        fun glow(from: Float) = AlphaAnimation(from, 1f).apply { duration = 1_000; repeatCount = Animation.INFINITE; repeatMode = Animation.REVERSE }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(32), dp(24), dp(32), dp(24)); setBackgroundColor(Color.BLACK) }
+        column.addView(text("Now matching", 21f, 0xffff3b30.toInt()).apply { gravity = Gravity.CENTER; letterSpacing = .06f; startAnimation(glow(.25f)) })
+        column.addView(ImageView(this).apply { setImageResource(R.drawable.knight_outline); startAnimation(glow(.15f)) }, LinearLayout.LayoutParams(-1, dp(250)).apply { topMargin = dp(28) })
+        waitingText = text("", 15f, GothicArt.MUTED).apply { gravity = Gravity.CENTER; minLines = 3 }
+        column.addView(waitingText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+        column.addView(button("Cancel") { leave() }, LinearLayout.LayoutParams(dp(180), -2).apply { topMargin = dp(24) })
+        root.removeAllViews()
+        root.addView(column, FrameLayout.LayoutParams(-1, -1))
+        sounds.music(MatchMusicDirector.Phase.MENU)
     }
 
     private fun showWaiting() {
@@ -388,14 +453,14 @@ class ArenaActivity : Activity() {
         view.text = when {
             open.full -> "This room is already taken."
             open.match?.peer != null -> "Rival found."
-            link?.connected == false && link?.trouble?.isNotEmpty() == true -> "No connection to the match server. Trying again. Check your internet."
-            open.searching -> "Looking for a rival"
+            !direct && link?.connected == false && link?.trouble?.isNotEmpty() == true -> "No connection to the match server. Trying again. Check your internet."
+            open.searching -> if (direct) "Looking for a person to play with.\nIf nobody is there, the computer plays." else "Looking for a rival"
             open.code.isNotEmpty() && open.match != null -> "Room code\n${open.code}\n\nGive it to your friend. The match starts when both are here."
             else -> "Connecting"
         }
     }
 
-    private fun closeSession() { main.removeCallbacks(pulse); session?.close(); session = null; link = null }
+    private fun closeSession() { main.removeCallbacks(pulse); main.removeCallbacks(stepIn); lastChance = false; session?.close(); session = null; link = null }
 
     private fun heard(event: OnlineMatch.Event) {
         if (event.kind == OnlineMatch.Kind.STARTED) started() else match?.remote(event)
@@ -403,6 +468,7 @@ class ArenaActivity : Activity() {
 
     private fun started() {
         val open = session ?: return
+        main.removeCallbacks(stepIn)
         val game = open.match ?: return
         val rival = game.peer ?: return
         val mine = seat(me)
