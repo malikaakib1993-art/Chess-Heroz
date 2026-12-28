@@ -38,4 +38,15 @@ class MatchMusicDirectorTest {
         assert(MatchMusicDirector.gain(MatchMusicDirector.Phase.BOSS) >
             MatchMusicDirector.gain(MatchMusicDirector.Phase.TENSION))
     }
+
+    @Test fun matchBeginsWithTheOpeningThemeAndLeavesItWithoutANamedOpening() {
+        for (ply in 0..3) assertEquals(MatchMusicDirector.Phase.OPENING, MatchMusicDirector.phase(ply, false, false, 30, false, false))
+        assertEquals(MatchMusicDirector.Phase.CALM, MatchMusicDirector.phase(4, false, false, 30, false, false))
+        assertEquals(MatchMusicDirector.Phase.CALM, MatchMusicDirector.phase(17, true, false, 30, false, false))
+    }
+
+    @Test fun everyPhaseCanBeFoundByItsGain() {
+        for (phase in MatchMusicDirector.Phase.entries) assertEquals(phase, MatchMusicDirector.phaseOf(MatchMusicDirector.gain(phase)))
+        assertEquals(null, MatchMusicDirector.phaseOf(.45f))
+    }
 }
