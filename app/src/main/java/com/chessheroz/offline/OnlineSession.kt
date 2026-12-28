@@ -20,10 +20,10 @@ internal interface Wire {
 /** Room codes: one letter for the server and five random characters without look-alikes. */
 internal object RoomCode {
     private const val LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-    fun create(server: Int, random: Random): String = "ABC"[server].toString() + (1..5).map { LETTERS[random.nextInt(LETTERS.length)] }.joinToString("")
+    fun create(server: Int, random: Random): String { require(server in 0..2); return "ABC"[server].toString() + (1..5).map { LETTERS[random.nextInt(LETTERS.length)] }.joinToString("") }
     fun clean(text: String): String? = text.uppercase().filter { it.isLetterOrDigit() }
         .takeIf { code -> code.length == 6 && code[0] in "ABC" && code.drop(1).all { it in LETTERS } }
-    fun server(code: String) = "ABC".indexOf(code[0])
+    fun server(code: String): Int { val clean = clean(code) ?: throw IllegalArgumentException("Invalid room code"); return "ABC".indexOf(clean[0]) }
 }
 
 /** Keeps strangers on the public server out of a room: only somebody with the code can read or write. */
