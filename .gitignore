@@ -3,3 +3,4 @@ build/
 local.properties
 # Built by scripts/build_engines.sh
 app/src/main/jniLibs/
+__pycache__/

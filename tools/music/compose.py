@@ -215,8 +215,16 @@ def defeat():
         s.add(strings(hz(m - 12), l * s.beat + .5, .25, .5, 1500, 2), at, .42, -.25)
     save('music_defeat', s.hall(3.6, .6, 2400), -17)
 
+def clock():
+    """One tick of an old tower clock for the last ten seconds (an effect, not a loop)."""
+    n = t(.16); x = tick(True); body = np.sin(2 * np.pi * 620 * n) * np.exp(-n * 60) * .5; body[:len(x)] += x
+    x = np.vstack([body, body]) * np.clip((.16 - n) / .02, 0, 1); x = x / np.abs(x).max() * .5
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(SR), '-ac', '2', '-i', '-', '-map_metadata', '-1', '-fflags', '+bitexact', '-c:a', 'libvorbis', '-q:a', '3', os.path.join(OUT, 'tick.ogg')],
+        input=(x.T * 32767).astype('<i2').tobytes(), check=True)
+    print('tick: 0.16 s')
+
 # The short victory and defeat fanfares (victory.ogg, defeat.ogg) are in D, so the themes that follow them are too.
-THEMES = {'opening': (opening, 0), 'tension': (tension, 0), 'boss': (boss, 0), 'victory': (victory, 2), 'defeat': (defeat, 2)}
+THEMES = {'opening': (opening, 0), 'tension': (tension, 0), 'boss': (boss, 0), 'victory': (victory, 2), 'defeat': (defeat, 2), 'clock': (clock, 0)}
 if __name__ == '__main__':
     for name in sys.argv[1:] or THEMES:
         theme, KEY = THEMES[name]

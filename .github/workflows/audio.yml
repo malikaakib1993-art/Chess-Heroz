@@ -9,6 +9,7 @@ on:
       - 'app/src/main/res/raw/**'
       - 'app/src/main/java/com/chessheroz/offline/Sounds.kt'
       - 'app/src/main/java/com/chessheroz/offline/Music*.kt'
+      - 'app/src/main/java/com/chessheroz/offline/SoundVariation.kt'
       - 'app/src/main/java/com/chessheroz/offline/MatchMusicDirector.kt'
 permissions:
   contents: read

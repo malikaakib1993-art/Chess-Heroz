@@ -27,8 +27,12 @@ internal class Sounds(private val context: Context) {
     private val effects = mapOf(
         "move" to R.raw.move, "capture" to R.raw.capture, "recapture" to R.raw.recapture, "check" to R.raw.check,
         "castle" to R.raw.castle, "promotion" to R.raw.promotion, "banner" to R.raw.banner, "click" to R.raw.click,
-        "victory" to R.raw.victory, "defeat" to R.raw.defeat, "draw" to R.raw.draw, "unlock" to R.raw.unlock
+        "victory" to R.raw.victory, "defeat" to R.raw.defeat, "draw" to R.raw.draw, "unlock" to R.raw.unlock,
+        "tick" to R.raw.tick
     ).mapValues { (_, id) -> try { pool.load(context, id, 1) } catch (_: Exception) { 0 } }
+
+    private val variation = SoundVariation()
+    private val countdown = ClockCountdown()
 
     private val mixer = MusicMixer { theme, startAt -> PlayerVoice(context, theme, startAt) }
     private val selector = MusicSelector()
@@ -65,11 +69,14 @@ internal class Sounds(private val context: Context) {
         when (name) { "victory" -> Outcome.WON; "defeat" -> Outcome.LOST; "draw" -> Outcome.DRAWN; else -> null }?.let { selector.finished(it, now) }
         val id = effects[name] ?: 0
         if (effectsOn && visible && id != 0) {
-            pool.play(id, volume, volume, 1, 0, 1f)
+            pool.play(id, volume, volume, 1, 0, variation.rate(name))
             STEP_BACK[name]?.let { mixer.duck(now, it) }
         }
         if (asked) update()
     }
+
+    /** Ticks once for each of the last ten seconds. Call it on every frame with the player's running clock, or null. */
+    fun clock(leftMs: Long?) { if (countdown.ticks(leftMs)) play("tick", .7f) }
 
     /** Follows the state of the match. Safe to call on every frame. */
     fun music(phase: MatchMusicDirector.Phase) {
