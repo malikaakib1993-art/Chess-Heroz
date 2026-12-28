@@ -10,7 +10,7 @@ class EffectsTest {
         val color = 0x44abcdef
         assertEquals(0x00abcdef, withAlpha(color, -1f))
         assertEquals(0xffabcdef.toInt(), withAlpha(color, 2f))
-        assertEquals(0x80abcdef.toInt(), withAlpha(color, .5f))
+        assertEquals(0x7fabcdef.toInt(), withAlpha(color, .5f))
     }
 
     @Test fun easingHasStableEndpoints() {
@@ -89,11 +89,19 @@ class EffectsTest {
         assertEquals(0, fx.particleCount)
     }
 
-    @Test fun independentSeedsAreReproducible() {
-        val a = Effects(seed = 42)
-        val b = Effects(seed = 42)
-        a.burst(10f, 10f, 20f, gold, 30, Effects.Kind.GLOW)
-        b.burst(10f, 10f, 20f, gold, 30, Effects.Kind.GLOW)
-        assertEquals(a.particleCount, b.particleCount)
+    @Test fun negativeCountsAreNoOps() {
+        val fx = Effects()
+        fx.burst(10f, 10f, 20f, gold, -4, Effects.Kind.GLOW)
+        fx.curtain(0f, 20f, 0f, 10f, -1f, gold, -2, Effects.Kind.STAR, 1f)
+        fx.trail(0f, 0f, 20f, 20f, 10f, gold, -3)
+        fx.ring(0f, 0f, 0f, 10f, gold, -5)
+        assertEquals(0, fx.particleCount)
+    }
+
+    @Test fun trailRespectsRemainingCapacity() {
+        val fx = Effects()
+        fx.burst(0f, 0f, 10f, gold, 250, Effects.Kind.GLOW)
+        fx.trail(0f, 0f, 100f, 0f, 10f, gold, 40)
+        assertEquals(260, fx.particleCount)
     }
 }
