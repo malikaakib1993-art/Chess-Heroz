@@ -26,6 +26,7 @@ class ArenaLayoutTest {
             assertTrue("right edge at $width x $height", layout.left + layout.side <= width + .01f)
             assertTrue("top edge at $width x $height", layout.top >= 0f)
             assertTrue("controls bottom at $width x $height", layout.controlsBottom <= height + .01f)
+            assertTrue("status baseline at $width x $height", layout.statusBaseline + layout.side * .012f <= height + .01f)
             assertTrue(layout.boardTop >= layout.top)
             assertTrue(layout.boardBottom > layout.boardTop)
             assertTrue(layout.controlsBottom > layout.boardBottom + layout.bar)

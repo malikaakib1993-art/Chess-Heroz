@@ -384,9 +384,17 @@ internal class MatchView(
         show.player(c, RectF(left, top, left + side, area.top), seat(!bottomWhite), game, !bottomWhite, time, blue = true, active = running(!bottomWhite))
         show.player(c, RectF(left, area.bottom, left + side, below.top), seat(bottomWhite), game, bottomWhite, time, blue = false, active = running(bottomWhite))
         controls(c, below, side, time)
-        status(c, w, below.bottom + side * .055f, side)
+        status(c, w, layout.statusBaseline, side)
         val shown = banner
-        if (shown != null) if (time - shown.since > BANNER) banner = null else show.banner(c, shown.title, shown.note, w, area.centerY(), side, (time - shown.since) / BANNER.toFloat())
+        if (shown != null) {
+            if (time - shown.since > BANNER) banner = null else {
+                // Keep the animated opening/tactic scroll inside the board, never over the lower player bar.
+                c.save()
+                c.clipRect(area)
+                show.banner(c, shown.title, shown.note, w, area.centerY() - side * .06f, side, (time - shown.since) / BANNER.toFloat())
+                c.restore()
+            }
+        }
         if (calledAt > 0L && time - calledAt < SUMMON) show.summon(c, w, h, (time - calledAt) / SUMMON.toFloat(), time)
         if (releasedAt > 0L && time - releasedAt in SLIDE..SLIDE + 600L) show.flash(c, w, h, .55f * (1f - (time - releasedAt - SLIDE) / 600f))
         if (!began && time - opened < VS_TIME) versus(c, w, h, side, time)
