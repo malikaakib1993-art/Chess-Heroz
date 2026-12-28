@@ -1,0 +1,58 @@
+package com.chessheroz.offline
+
+import java.io.File
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+
+class PlayerEnginesTest {
+    private val folder = File.createTempFile("engines", "").let { it.delete(); it.mkdirs(); it }
+    @After fun clean() { folder.deleteRecursively(); PlayerEngines.all = emptyList() }
+
+    @Test fun savesEditsAndDeletes() {
+        PlayerEngines.load(folder)
+        val a = PlayerEngines.save(folder, null, "my bot #1!", "function chooseMove(g){\nreturn 1}")!!
+        val b = PlayerEngines.save(folder, null, "", "x\ny")!!
+        assertEquals("MY BOT 1", PlayerEngines.find(a)!!.title); assertEquals("MY ENGINE", PlayerEngines.find(b)!!.title)
+        assertEquals("function chooseMove(g){\nreturn 1}", PlayerEngines.find(a)!!.code)
+        assertEquals(a, PlayerEngines.save(folder, a, "Second", "new"))
+        PlayerEngines.all = emptyList(); PlayerEngines.load(folder)
+        assertEquals(listOf("SECOND", "MY ENGINE"), PlayerEngines.all.map { it.title }); assertEquals("new", PlayerEngines.find(a)!!.code)
+        PlayerEngines.delete(folder, a); assertNull(PlayerEngines.find(a))
+        assertNotEquals(b, PlayerEngines.save(folder, null, "c", "z"))
+        repeat(20) { PlayerEngines.save(folder, null, "n$it", "z") }
+        assertEquals(PlayerEngines.MAX_ENGINES, PlayerEngines.all.size)
+    }
+
+    @Test fun codeIsTakenOutOfAnAiAnswer() {
+        assertEquals("function chooseMove(g) { return g.legalMoves[0]; }",
+            PlayerEngines.cleanCode("Sure! Here it is:\r\n```javascript\r\nexport default function chooseMove(g) { return g.legalMoves[0]; }\r\n```\r\nHave fun"))
+        assertEquals("const a = 1;\nfunction chooseMove(){}", PlayerEngines.cleanCode("export const a = 1;\nexport function chooseMove(){}"))
+        assertNotNull(PlayerEngines.problem("")); assertNotNull(PlayerEngines.problem("var a = 1")); assertNull(PlayerEngines.problem("const chooseMove = g => 1"))
+    }
+
+    @Test fun textSurvivesTheWayIntoThePage() {
+        assertEquals("\"a\\\"b\\\\c\\n\\u003c/script\\u003e\\u2028\"", PlayerEngines.quote("a\"b\\c\n</script>\u2028"))
+    }
+
+    @Test fun fenIsCorrect() {
+        var p = ChessRules.initial()
+        assertEquals("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", PlayerEngines.fen(p))
+        for (name in listOf("e2e4", "e7e5", "e1e2")) p = ChessRules.apply(p, ChessRules.legal(p).first { ChessRules.uci(it) == name })
+        assertEquals("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPPKPPP/RNBQ1BNR b kq - 1 2", PlayerEngines.fen(p))
+        assertTrue("moveTimeMs:5000" in PlayerEngines.question(p, listOf("e2e4"), PlayerEngines.moveTime(600_000), 600_000, 5))
+    }
+
+    @Test fun ratingsFollowElo() {
+        assertEquals(Record(1516, 1, 1), Record().after(1.0, 1500)); assertEquals(1484, Record().after(0.0, 1500).rating)
+        assertEquals(1500, Record().after(.5, 1500).rating); assertEquals(0, Record(streak = 4).after(.5, 1500).streak)
+        assertEquals(Record(1600, 2, 5, 1, 3), Record.load("1600,2,5,1,3")); assertEquals(Record(), Record.load("x")); assertEquals(Record(), Record.load("9,-1,0,0,0"))
+    }
+
+    @Test fun testQuestionsAreRealPositions() {
+        val positions = PlayerEngines.tests.map { game -> game.fold(ChessRules.initial()) { p, name ->
+            ChessRules.apply(p, ChessRules.legal(p).firstOrNull { ChessRules.uci(it) == name } ?: throw AssertionError("$name in $game")) } }
+        assertTrue(ChessRules.legal(positions[2]).any { it.promotion != ' ' })
+        assertTrue(ChessRules.legal(positions[3]).any { val after = ChessRules.apply(positions[3], it); ChessRules.inCheck(after) && ChessRules.legal(after).isEmpty() })
+    }
+}

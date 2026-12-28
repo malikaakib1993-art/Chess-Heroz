@@ -1,0 +1,135 @@
+"""Runs inside the "Arena" workflow: engines and an online match on the emulator, driven by touch."""
+import os, pathlib, re, subprocess, sys, time
+
+APP = 'com.chessheroz.offline'
+ROOM = '/tmp/room.txt'
+LOOP = '//! LOOP\nfunction chooseMove(game) { while (true) { } }\n'
+SPY = '''//! SPY
+function chooseMove(game) {
+  var open = ['fetch', 'XMLHttpRequest', 'WebSocket', 'importScripts', 'indexedDB'].filter(function (n) { return typeof self[n] !== 'undefined'; });
+  if (typeof app !== 'undefined') open.push('app');
+  if (open.length) throw new Error('OPEN ' + open.join(' '));
+  return game.legalMoves[0];
+}
+'''
+failed = []
+errors = ''
+
+
+def adb(*args, **kw):
+    return subprocess.run(['adb', *args], capture_output=True, text=True, timeout=120, **kw).stdout
+
+
+def check(what, ok, detail=''):
+    print(('PASSED: ' if ok else 'FAILED: ') + what + (f' ({detail})' if detail else ''), flush=True)
+    if not ok: failed.append(what)
+
+
+def shot(name):
+    with open(f'shots/{name}.png', 'wb') as f: subprocess.run(['adb', 'exec-out', 'screencap', '-p'], stdout=f, timeout=60)
+
+
+def log():
+    return adb('logcat', '-d', '-v', 'brief', '-s', 'Arena:I')
+
+
+def wait(pattern, seconds, since=''):
+    end = time.time() + seconds
+    while time.time() < end:
+        found = re.findall(pattern, log()[len(since):])
+        if found: return found[-1]
+        time.sleep(1)
+    return None
+
+
+def put(path, text):
+    with open('/tmp/put', 'w') as f: f.write(text)
+    adb('push', '/tmp/put', '/data/local/tmp/put'); adb('shell', 'chmod', '644', '/data/local/tmp/put')
+    adb('shell', f'run-as {APP} sh -c "mkdir -p $(dirname {path}); cp /data/local/tmp/put {path}"')
+
+
+def nodes():
+    for _ in range(4):
+        adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml')
+        text = adb('shell', 'cat', '/sdcard/ui.xml')
+        found = re.findall(r'<node [^>]*?text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', text)
+        if found: return found
+        time.sleep(1)
+    return []
+
+
+def tap(label, index=0):
+    for attempt in range(6):
+        hits = [n for n in nodes() if n[0] == label and int(n[4]) > int(n[2]) + 20]
+        if len(hits) > index:
+            _, x0, y0, x1, y1 = hits[index]
+            adb('shell', 'input', 'tap', str((int(x0) + int(x1)) // 2), str((int(y0) + int(y1)) // 2)); time.sleep(1.5); return True
+        adb('shell', 'input', 'swipe', '540', '1700', '540', '900', '400'); time.sleep(1)
+    check(f'"{label}" is on the screen', False); shot('missing'); return False
+
+
+def collect():
+    global errors
+    errors += adb('logcat', '-d', '-s', 'AndroidRuntime:E', 'ActivityManager:E', 'chromium:E')
+
+
+def start(white='E0', black='LYRA1', me='E0'):
+    adb('shell', 'am', 'force-stop', APP)
+    put('shared_prefs/chess_heroz_preferences.xml', f'''<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map><string name="arena_white">{white}</string><string name="arena_black">{black}</string><string name="arena_me">{me}</string><string name="arena_name">AAKIB</string></map>
+''')
+    collect(); adb('logcat', '-c')
+    print(adb('shell', 'am', 'start', '-W', '-n', f'{APP}/.ArenaActivity').strip().splitlines()[-2:]); time.sleep(4)
+
+
+os.makedirs('shots', exist_ok=True)
+subprocess.run(['adb', 'install', '-r', 'app/build/outputs/apk/debug/app-debug.apk'], check=True)
+print(adb('root').strip()); time.sleep(4); adb('wait-for-device')
+put('files/engines/E0.js', '//! EXAMPLE\n' + open('app/src/main/assets/engine/example.js').read())
+put('files/engines/E1.js', LOOP); put('files/engines/E2.js', SPY)
+
+start(); shot('menu')
+for index, (name, wanted) in enumerate((('example engine', 'Works'), ('endless loop is stopped', 'Does not work: No move after 10 seconds'), ('engine has no way out', 'Works'))):
+    before = log()
+    if tap('Edit', index) and tap('Test'):
+        found = wait(r'test (Works.*|Does not work.*)', 60, before)
+        check(name, bool(found) and found.startswith(wanted), str(found)); shot(f'editor-{index}')
+    start()
+
+start('E0', 'LYRA1')
+if tap('Start match'):
+    shot('versus')
+    first = wait(r'move (4) ', 90); shot('match')
+    check('engine plays LYRA', bool(first))
+    moves = wait(r'move (1[4-9]|2\d) ', 150); shot('match-later')
+    check('the match goes on', bool(moves), f'half-move {moves}')
+
+start('E1', 'E0')
+if tap('Start match'):
+    found = wait(r'end (\w+ winner \w+)', 70); time.sleep(3); shot('failed-engine')
+    check('an engine that hangs loses', found == 'FAILED winner EXAMPLE', str(found))
+
+if os.path.exists(ROOM): os.remove(ROOM)
+jars = [str(next(pathlib.Path.home().glob(f'.gradle/caches/**/{name}'))) for name in ('junit-4.13.2.jar', 'hamcrest-core-1.3.jar', 'kotlin-stdlib-[12].*[0-9].jar')]
+path = ':'.join(['app/build/tmp/kotlin-classes/debug', 'app/build/tmp/kotlin-classes/debugUnitTest', *jars])
+partner = subprocess.Popen(['java', '-cp', path, 'org.junit.runner.JUnitCore', f'{APP}.OnlinePartnerTest'], env={**os.environ, 'ARENA_ROOM': ROOM}, stdout=open('shots/partner.txt', 'w'), stderr=subprocess.STDOUT)
+end = time.time() + 60
+while not os.path.exists(ROOM) and time.time() < end and partner.poll() is None: time.sleep(1)
+if not os.path.exists(ROOM): check('partner opened a room on a real server', False)
+else:
+    time.sleep(1); code = open(ROOM).read().strip(); print('Room', code)
+    start()
+    if tap('Room code'):
+        adb('shell', 'input', 'text', code); time.sleep(1); shot('join'); adb('shell', 'input', 'keyevent', 'KEYCODE_ESCAPE'); time.sleep(1)
+        tap('Join room'); time.sleep(3); shot('waiting')
+        check('online match started', bool(wait(r'start (.*PARTNER.*)', 60)))
+        check('moves cross the internet', bool(wait(r'move (6) ', 150))); shot('online')
+        check('the online match ends on this phone too', wait(r'end (\w+) winner EXAMPLE', 330) == 'RESIGNED'); time.sleep(3); shot('online-end')
+try: partner.wait(60)
+except subprocess.TimeoutExpired: partner.kill()
+check('partner finished without an error', partner.returncode == 0, f'exit {partner.returncode}')
+
+collect()
+open('shots/errors.txt', 'w').write(errors); open('shots/arena.txt', 'w').write(log())
+check('no crash', not re.search(r'FATAL|ANR in', errors))
+sys.exit(1 if failed else 0)
