@@ -113,7 +113,7 @@ internal object PlayerEngines {
     }
 
     /** Share of the clock for one move: about a fortieth, at most five seconds. */
-    fun moveTime(leftMs: Long): Long = (leftMs / 40).coerceIn(30L, 5_000L)
+    fun moveTime(leftMs: Long): Long = if (leftMs <= 0L) 0L else (leftMs / 40).coerceIn(30L, 5_000L)
 
     fun fen(p: Position): String {
         val rows = (0..7).joinToString("/") { r ->
