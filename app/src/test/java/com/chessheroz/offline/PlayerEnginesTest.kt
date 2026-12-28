@@ -27,9 +27,9 @@ class PlayerEnginesTest {
 
     @Test fun loadingSkipsMalformedAndOversizedEngineFiles() {
         PlayerEngines.load(folder)
-        File(folder, "E1.js").writeText("valid engine\\nfunction chooseMove(g) { return g.legalMoves[0]; }")
+        File(folder, "E1.js").writeText("valid engine\nfunction chooseMove(g) { return g.legalMoves[0]; }")
         File(folder, "E2.js").writeText("missing newline")
-        File(folder, "E3.js").writeText("too large\\n" + "x".repeat(PlayerEngines.MAX_CODE + 1))
+        File(folder, "E3.js").writeText("too large\n" + "x".repeat(PlayerEngines.MAX_CODE + 1))
         File(folder, "notes.txt").writeText("not an engine")
         PlayerEngines.load(folder)
         assertEquals(listOf("E1"), PlayerEngines.all.map { it.id })
@@ -67,10 +67,10 @@ class PlayerEnginesTest {
     }
 
     @Test fun codeImportChoosesTheFenceContainingChooseMove() {
-        val answer = "Explanation\\n```text\\nnot code\\n```\\n```javascript title=bot\\nexport default function chooseMove(g) { return g.legalMoves[0]; }\\n```"
+        val answer = "Explanation\n```text\nnot code\n```\n```javascript title=bot\nexport default function chooseMove(g) { return g.legalMoves[0]; }\n```"
         assertEquals("function chooseMove(g) { return g.legalMoves[0]; }", PlayerEngines.cleanCode(answer))
         assertEquals("function chooseMove(g){}",
-            PlayerEngines.cleanCode("\\uFEFF```js\\nexport function chooseMove(g){}\\n```"))
+            PlayerEngines.cleanCode("\uFEFF```js\nexport function chooseMove(g){}\n```"))
     }
 
     @Test fun textSurvivesTheWayIntoThePage() {
