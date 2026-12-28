@@ -36,6 +36,18 @@ class PlayerEnginesTest {
         assertEquals("valid engine", PlayerEngines.all.single().title)
     }
 
+
+    @Test fun deletedEngineIdsAreNeverReused() {
+        PlayerEngines.load(folder)
+        val first = PlayerEngines.save(folder, null, "first", "a")!!
+        val second = PlayerEngines.save(folder, null, "second", "b")!!
+        PlayerEngines.delete(folder, second)
+        val third = PlayerEngines.save(folder, null, "third", "c")!!
+        assertNotEquals(second, third)
+        assertEquals("E2", third)
+        assertEquals(first, PlayerEngines.all.first().id)
+    }
+
     @Test fun codeIsTakenOutOfAnAiAnswer() {
         assertEquals("function chooseMove(g) { return g.legalMoves[0]; }",
             PlayerEngines.cleanCode("Sure! Here it is:\r\n```javascript\r\nexport default function chooseMove(g) { return g.legalMoves[0]; }\r\n```\r\nHave fun"))
