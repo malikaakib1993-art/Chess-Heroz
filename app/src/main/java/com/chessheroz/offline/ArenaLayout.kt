@@ -14,7 +14,8 @@ internal data class ArenaLayout(
     val strip: Float,
     val boardTop: Float,
     val boardBottom: Float,
-    val controlsBottom: Float
+    val controlsBottom: Float,
+    val statusBaseline: Float
 ) {
     companion object {
         fun calculate(width: Float, height: Float): ArenaLayout? {
@@ -23,11 +24,15 @@ internal data class ArenaLayout(
             val bar = side * .150f
             val strip = side * .170f
             val left = (width - side) / 2f
-            val top = ((height - side - bar * 2f - strip) * .42f).coerceAtLeast(0f)
+            val stackHeight = side + bar * 2f + strip
+            // Reserve a readable status line below the controls, even on short landscape screens.
+            val maxTop = (height - stackHeight - side * .09f).coerceAtLeast(0f)
+            val top = ((height - stackHeight) * .42f).coerceAtLeast(0f).coerceAtMost(maxTop)
             val boardTop = top + bar
             val boardBottom = boardTop + side
             val controlsBottom = boardBottom + bar + strip
-            return ArenaLayout(side, left, top, bar, strip, boardTop, boardBottom, controlsBottom)
+            val statusBaseline = controlsBottom + side * .055f
+            return ArenaLayout(side, left, top, bar, strip, boardTop, boardBottom, controlsBottom, statusBaseline)
         }
     }
 }
