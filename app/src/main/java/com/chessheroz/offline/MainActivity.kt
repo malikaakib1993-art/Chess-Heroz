@@ -175,7 +175,7 @@ private class ChessView : View(AppContextHolder.context) {
     private val searchExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var activeSearch: Any? = null
     private var stopSearch: () -> Unit = {}
-    private var whiteId = Engines.YOU
+    private var whiteId = PlayerIds.YOU
     private var blackId = GothicArt.QUEEN
     /** Engine picked by the player, or empty for the selected ruler. */
     private var opponent = ""
@@ -196,14 +196,14 @@ private class ChessView : View(AppContextHolder.context) {
         if (visible && screen == "BOARD" && !gameFinished && human(pos.white) && !clock.running) { clock.run(pos.white, SystemClock.uptimeMillis()); invalidate() }
     }
     private val timed get() = clockEnabled || tournamentMatch != null
-    private val watching get() = whiteId != Engines.YOU && blackId != Engines.YOU
+    private val watching get() = whiteId != PlayerIds.YOU && blackId != PlayerIds.YOU
     /** The board is turned round when the player has Black. */
-    private val flipped get() = blackId == Engines.YOU
+    private val flipped get() = blackId == PlayerIds.YOU
     private val topId get() = if (flipped) whiteId else blackId
     private val bottomId get() = if (flipped) blackId else whiteId
     private fun idOf(white: Boolean) = if (white) whiteId else blackId
-    private fun human(white: Boolean) = idOf(white) == Engines.YOU
-    private fun title(id: String) = Engines.title(id)
+    private fun human(white: Boolean) = idOf(white) == PlayerIds.YOU
+    private fun title(id: String) = PlayerIds.title(id)
     private fun chosenOpponent() = opponent.ifEmpty { selectedAvatar }
     init {
         boardTheme = preferences.getInt("board_theme", 3).coerceIn(0, boardPalettes.lastIndex)
@@ -227,7 +227,7 @@ private class ChessView : View(AppContextHolder.context) {
         clockEnabled = preferences.getBoolean("match_clock", true)
         watchSpeed = preferences.getInt("watch_speed", 1).coerceIn(1, 30)
         // An update can drop an engine; a tournament that needs it cannot go on.
-        tournament = Tournament.load(preferences.getString("tournament", "").orEmpty())?.takeIf { cup -> cup.players.all { it == Engines.YOU || it == GothicArt.QUEEN || it == GothicArt.KING } }
+        tournament = Tournament.load(preferences.getString("tournament", "").orEmpty())?.takeIf { cup -> cup.players.all { it == PlayerIds.YOU || it == GothicArt.QUEEN || it == GothicArt.KING } }
         blackId = chosenOpponent()
         history.add(pos.copyDeep())
         restoreSavedGame()
@@ -931,7 +931,7 @@ private class ChessView : View(AppContextHolder.context) {
 
     private fun drawResult(c: Canvas, w: Float, h: Float, now: Long) {
         val draw = winnerId.isEmpty()
-        val won = winnerId == Engines.YOU || (watching && !draw)
+        val won = winnerId == PlayerIds.YOU || (watching && !draw)
         // A win on Hard, or a mate within twenty moves, earns the larger celebration.
         val grand = won && !watching && (difficulty == 2 || playedMoves.size <= 40)
         val accent = if (won) GothicArt.GLOW else if (draw) GothicArt.GOLD else GothicArt.FLAME
@@ -1005,7 +1005,7 @@ private class ChessView : View(AppContextHolder.context) {
             close()
         }
         c.save(); c.clipPath(half(true))
-        art.figure(c, bottomId, -w * .26f - slide, top + h * (if (bottomId == Engines.YOU) .12f else .04f), figureWidth, now, flip = true)
+        art.figure(c, bottomId, -w * .26f - slide, top + h * (if (bottomId == PlayerIds.YOU) .12f else .04f), figureWidth, now, flip = true)
         c.restore()
         c.save(); c.clipPath(half(false))
         art.figure(c, topId, w * 1.24f - figureWidth + slide, top, figureWidth, now)
@@ -1405,7 +1405,7 @@ private class ChessView : View(AppContextHolder.context) {
             heading("TOURNAMENT", "EVERY MATCH: 10 MINUTES EACH")
             val field = if (setupJoin) 3 else 2
             val players = min(setupSize, field)
-            art.guardian(c, if (setupJoin) Engines.YOU else GothicArt.KING, w / 2f, h * .27f, w * .14f, now)
+            art.guardian(c, if (setupJoin) PlayerIds.YOU else GothicArt.KING, w / 2f, h * .27f, w * .14f, now)
             val games = if (setupCup) players - 1 else players * (players - 1) / 2
             item("SETUP_KIND", if (setupCup) "CUP  •  LOSER IS OUT" else "LEAGUE  •  ALL MEET ALL", RectF(w * .09f, h * .385f, w * .91f, h * .455f), 0, false, .036f)
             item("SETUP_MODE", if (setupJoin) "YOU JOIN IN" else "ENGINES ONLY  •  WATCH", RectF(w * .09f, h * .475f, w * .91f, h * .545f), 1, false, .036f)
@@ -1428,7 +1428,7 @@ private class ChessView : View(AppContextHolder.context) {
                 val r = RectF(w * .05f, top + index * row, w * .95f, top + index * row + row * .88f)
                 art.panel(c, r, w, active = match === next)
                 val bye = match.result == "BYE"
-                fun name(id: String, x: Float, out: Boolean) = art.label(c, title(id), x, r.centerY() + w * .012f, w * .034f, if (out) GothicArt.MUTED else if (id == Engines.YOU) GothicArt.GLOW else GothicArt.IVORY, w * .205f, bold = true)
+                fun name(id: String, x: Float, out: Boolean) = art.label(c, title(id), x, r.centerY() + w * .012f, w * .034f, if (out) GothicArt.MUTED else if (id == PlayerIds.YOU) GothicArt.GLOW else GothicArt.IVORY, w * .205f, bold = true)
                 art.guardian(c, match.white, r.left + w * .060f, r.centerY(), w * .032f, now, false)
                 name(match.white, w * .27f, match.played && match.advances() != match.white)
                 art.label(c, if (bye) "BYE" else match.result.ifEmpty { "VS" }, w / 2f, r.centerY() + w * .011f, w * .032f, GothicArt.GOLD, bold = true)
@@ -1447,7 +1447,7 @@ private class ChessView : View(AppContextHolder.context) {
             for ((value, x) in listOf("W" to .60f, "D" to .69f, "L" to .78f, "POINTS" to .885f)) cell(value, x, head, GothicArt.MUTED, size = .024f)
             table.forEachIndexed { index, line ->
                 val y = head + (index + 1) * row
-                val color = if (line.name == Engines.YOU) GothicArt.GLOW else GothicArt.IVORY
+                val color = if (line.name == PlayerIds.YOU) GothicArt.GLOW else GothicArt.IVORY
                 cell("${index + 1}", .10f, y, GothicArt.GOLD)
                 art.guardian(c, line.name, w * .165f, y - w * .010f, w * .020f, now, false)
                 cell(title(line.name), .215f, y, color, left = true)
@@ -1458,7 +1458,7 @@ private class ChessView : View(AppContextHolder.context) {
         val champion = event.champion
         if (champion != null) {
             art.crown(c, w / 2f, h * .690f, w * .035f)
-            art.label(c, "${title(champion)} ${if (champion == Engines.YOU) "ARE" else "IS"} THE CHAMPION", w / 2f, h * .738f, w * .046f, GothicArt.GLOW, w * .86f, heading = true, metal = true)
+            art.label(c, "${title(champion)} ${if (champion == PlayerIds.YOU) "ARE" else "IS"} THE CHAMPION", w / 2f, h * .738f, w * .046f, GothicArt.GLOW, w * .86f, heading = true, metal = true)
             item("END_TOURNAMENT", "NEW TOURNAMENT", RectF(w * .09f, h * .765f, w * .91f, h * .840f), 1, true, .042f)
         } else if (next != null) {
             val mine = human(next)
@@ -1493,7 +1493,7 @@ private class ChessView : View(AppContextHolder.context) {
         return if (human(white)) "YOUR MOVE  •  $color" else "${title(idOf(white))} • $color TO MOVE"
     }
 
-    private fun wins(id: String) = if (id == Engines.YOU) "YOU WIN" else "${title(id)} WINS"
+    private fun wins(id: String) = if (id == PlayerIds.YOU) "YOU WIN" else "${title(id)} WINS"
 
     /** Ends the game; an empty [winner] means a draw. A tournament game is entered in the table at once. */
     private fun finish(winner: String, text: String): String {
@@ -1508,8 +1508,8 @@ private class ChessView : View(AppContextHolder.context) {
         val event = tournament
         if (match != null && event != null && event.next === match) {
             event.record(match, if (winner.isEmpty()) "1/2" else if (winner == match.white) "1-0" else "0-1")
-            if (winner == Engines.YOU) prize = MATCH_PRIZE + if (event.champion == Engines.YOU) event.players.size * TITLE_PRIZE else 0
-            else if (event.champion == Engines.YOU) prize = event.players.size * TITLE_PRIZE
+            if (winner == PlayerIds.YOU) prize = MATCH_PRIZE + if (event.champion == PlayerIds.YOU) event.players.size * TITLE_PRIZE else 0
+            else if (event.champion == PlayerIds.YOU) prize = event.players.size * TITLE_PRIZE
             crowns += prize
             savePreferences()
         }
@@ -1523,7 +1523,7 @@ private class ChessView : View(AppContextHolder.context) {
         return text
     }
 
-    private fun human(match: Match) = match.white == Engines.YOU || match.black == Engines.YOU
+    private fun human(match: Match) = match.white == PlayerIds.YOU || match.black == PlayerIds.YOU
 
     /** Time is over: a loss, unless the other side has nothing left to mate with. */
     private fun flagFell(white: Boolean) {
@@ -1681,8 +1681,8 @@ private class ChessView : View(AppContextHolder.context) {
     private fun startGame() {
         tournamentMatch = null
         val white = Random.nextBoolean()
-        whiteId = if (white) Engines.YOU else chosenOpponent()
-        blackId = if (white) chosenOpponent() else Engines.YOU
+        whiteId = if (white) PlayerIds.YOU else chosenOpponent()
+        blackId = if (white) chosenOpponent() else PlayerIds.YOU
         beginGame()
     }
 
@@ -1707,7 +1707,7 @@ private class ChessView : View(AppContextHolder.context) {
     /** Who takes part, by the choices on the set-up screen. */
     private fun tournamentField(): List<String> {
         val rivals = listOf(GothicArt.QUEEN, GothicArt.KING).shuffled()
-        return if (setupJoin) listOf(Engines.YOU) + rivals.take(setupSize - 1) else rivals.take(setupSize)
+        return if (setupJoin) listOf(PlayerIds.YOU) + rivals.take(setupSize - 1) else rivals.take(setupSize)
     }
 
     private fun endTournament() {
@@ -1719,7 +1719,7 @@ private class ChessView : View(AppContextHolder.context) {
     /** Drops a tournament game together with its tournament. */
     private fun dropTournamentGame() {
         tournamentMatch = null
-        whiteId = Engines.YOU
+        whiteId = PlayerIds.YOU
         blackId = chosenOpponent()
         resetGame()
     }
@@ -1787,7 +1787,7 @@ private class ChessView : View(AppContextHolder.context) {
                 preferences.edit().putString("saved_game", "").putString("saved_seats", "").apply()
             }
             if (seats == null) { discardInvalidSave(); return }
-            fun known(id: String) = id == Engines.YOU || id == GothicArt.QUEEN || id == GothicArt.KING
+            fun known(id: String) = id == PlayerIds.YOU || id == GothicArt.QUEEN || id == GothicArt.KING
             val match = tournament?.next
             if (!known(seats.white) || !known(seats.black) ||
                 seats.inTournament && (match?.white != seats.white || match.black != seats.black)) {
@@ -1831,7 +1831,7 @@ private class ChessView : View(AppContextHolder.context) {
         recapture = lastCapture && previous != null && lastMove?.to == move.to && previous.board[move.to] != ' '
         val taken = if (!lastCapture) ' ' else if (pos.board[move.to] != ' ') pos.board[move.to] else 'p'
         val mover = idOf(pos.white)
-        val mine = mover == Engines.YOU
+        val mine = mover == PlayerIds.YOU
         clock.stop(SystemClock.uptimeMillis())
         startMoveAnimation(move, shown)
         pos = ChessRules.apply(pos, move)
