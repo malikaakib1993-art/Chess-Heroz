@@ -51,12 +51,12 @@ class PlayerEnginesTest {
 
     @Test fun staleEngineCounterCannotOverwriteAnExistingFile() {
         PlayerEngines.load(folder)
-        File(folder, "E0.js").writeText("//! ORIGINAL\\noriginal code")
+        File(folder, "E0.js").writeText("//! ORIGINAL\noriginal code")
         File(folder, ".next-id").writeText("0")
         PlayerEngines.load(folder)
         val id = PlayerEngines.save(folder, null, "new", "new code")!!
         assertEquals("E1", id)
-        assertEquals("original code", File(folder, "E0.js").readText().substringAfter('\\n'))
+        assertEquals("original code", File(folder, "E0.js").readText().substringAfter('\n'))
     }
 
     @Test fun saveRejectsUnknownOrUnsafeUpdateIds() {
