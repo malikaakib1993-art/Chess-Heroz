@@ -71,7 +71,7 @@ private class Floating(val value: String, val square: Int, val color: Int, val s
 
 private class ChessView : View(AppContextHolder.context) {
     companion object { private const val TITLE = "OBSIDIAN GAMBIT"; private const val SPLASH_TIME = 3000L; private const val BANNER_TIME = 1150L; private const val POPUP_TIME = 2700L; private const val UNLOCK_TIME = 3000L; private const val PAGE_SIZE = 10; private const val INTRO_WAIT = 3300L; /** Kept back from engines, so that a busy phone does not cost them the game on time. */
-        private const val ENGINE_MARGIN = 300L; private const val ENGINE_GRACE = 400L; private const val MATCH_PRIZE = 20; private const val TITLE_PRIZE = 25 }
+        private const val ENGINE_GRACE = 400L; private const val MATCH_PRIZE = 20; private const val TITLE_PRIZE = 25 }
     private val art = GothicArt(context.resources)
     private val sounds = Sounds(context)
     private val fx = Effects()
@@ -252,7 +252,6 @@ private class ChessView : View(AppContextHolder.context) {
     override fun onDetachedFromWindow() {
         removeCallbacks(frameTick)
         cancelPendingAiTurn()
-        closeEngines()
         searchExecutor.shutdownNow()
         moveAnimator?.cancel()
         impactAnimator?.cancel()
@@ -310,7 +309,6 @@ private class ChessView : View(AppContextHolder.context) {
         cancelPendingAiTurn()
         clock.stop(SystemClock.uptimeMillis())
         saveGame()
-        closeEngines()
     }
     fun onShown() {
         sounds.resume()
@@ -1629,7 +1627,6 @@ private class ChessView : View(AppContextHolder.context) {
     /** Applies a new level or speed to an engine that is already thinking. */
     private fun restartSearch() { if (!human(pos.white) && !gameFinished) scheduleAiTurn() }
 
-    private fun closeEngines() = Unit
 
     /** Searches with the built-in chess AI off the UI thread; stale results are discarded. */
     private fun requestMove(who: String, onMove: (Move) -> Unit) {
@@ -1750,7 +1747,6 @@ private class ChessView : View(AppContextHolder.context) {
         cancelPendingAiTurn()
         clock.stop(SystemClock.uptimeMillis())
         saveGame()
-        closeEngines()
         stopMoveEffects()
         screen = "HOME"
         selected = -1
