@@ -123,4 +123,28 @@ class ChessEngineTest {
         val s = ChessRules.initial()
         repeat(3) { assertTrue(engine.chooseMove(s, 2, 60) in ChessRules.legal(s)) }
     }
+
+    @Test fun cancelledEngineCanBeReusedForANewSearch() {
+        val position = ChessRules.initial()
+        val engine = ChessEngine()
+        engine.cancel()
+        val selected = engine.chooseMove(position, 2, 1_500)
+        assertTrue(selected != null && selected in ChessRules.legal(position))
+        assertTrue("A fresh search should complete at least one iteration", engine.completedDepth > 0)
+        assertTrue("A fresh search should visit nodes", engine.nodes > 0)
+    }
+
+    @Test fun zeroTimeBudgetStillReturnsALegalFallbackMove() {
+        val position = ChessRules.initial()
+        val selected = ChessEngine().chooseMove(position, 2, 0)
+        assertTrue(selected != null && selected in ChessRules.legal(position))
+    }
+
+    @Test fun aspirationSearchStillFindsImmediateMate() {
+        val position = fen("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1")
+        val engine = ChessEngine()
+        val selected = engine.chooseMove(position, 2, 2_000)
+        assertEquals("a1a8", ChessRules.uci(selected!!))
+        assertTrue(engine.completedDepth > 0)
+    }
 }
