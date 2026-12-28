@@ -41,9 +41,9 @@ internal object PlayerEngines {
 
     /** Stores a new engine, or a new version of [id]; returns its id, or null if it cannot be stored. */
     fun save(folder: File, id: String?, title: String, code: String): String? {
-        if (id == null && all.size >= MAX_ENGINES || code.length > MAX_CODE) return null
+        if (code.length > MAX_CODE || (id == null && all.size >= MAX_ENGINES)) return null
         val name = if (id != null) {
-            if (!id.matches(Regex("E\\d{1,6}")) || find(id) == null) return null
+            if (!id.matches(Regex("E\\d{1,6}")) || find(id) == null || !File(folder, "$id.js").isFile) return null
             id
         } else {
             try {
@@ -63,7 +63,7 @@ internal object PlayerEngines {
             val draft = File(folder, "$name.tmp")
             draft.writeText("//! ${cleanTitle(title)}\n$code")
             if (!draft.renameTo(File(folder, "$name.js"))) { draft.delete(); return null }
-        } catch (_: IOException) { return null }
+        } catch (_: IOException) { File(folder, "$name.tmp").delete(); return null }
         load(folder)
         return name
     }
