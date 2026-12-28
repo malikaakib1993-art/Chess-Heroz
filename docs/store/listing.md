@@ -28,10 +28,11 @@ ALSO IN THE GAME
 - Boards to collect
 - Ratings and winning streaks
 
-No account and no ads. Everything against the computer works without internet.
+Sign in with Google or Facebook to keep your progress, or play as a guest. No ads. Everything against the computer works without internet.
 
 ## Answers for the forms in Play Console
 - Category: Game, Board. No ads. No purchases.
-- Data safety: the name the player types and the moves are sent to the rival during online matches, encrypted on the way, not kept by us, optional. Name counts as "Personal info, Name" if a real one is typed; choose "collected: no, shared: yes, user-initiated" only after reading Google's current definitions.
+- Account: name and e-mail address (from Google or Facebook) and game progress are collected for account management, encrypted on the way, deletable in the game and on the web.
+- Data safety, matches: the name the player types and the moves are sent to the rival during online matches, encrypted on the way, not kept by us, optional. Name counts as "Personal info, Name" if a real one is typed; choose "collected: no, shared: yes, user-initiated" only after reading Google's current definitions.
 - Content rating: players see each other's names online, so answer "users can interact: yes".
-- Privacy policy: the public address of `docs/privacy.html`.
+- Privacy policy: the public address of `web/privacy.html`.

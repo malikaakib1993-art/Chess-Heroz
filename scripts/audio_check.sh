@@ -2,7 +2,7 @@
 # Runs inside the audio workflow: puts the app into each phase of a match and reads from the log which
 # theme the real MediaPlayer started. It proves that files load, play, fade over and are freed; not how they sound.
 set -uo pipefail
-APP=com.chessheroz.offline
+APP=com.obsidiangambit.chess
 PREFS=chess_heroz_preferences.xml
 failed=0
 adb() { timeout 60 "$(type -P adb)" "$@"; }
@@ -26,7 +26,7 @@ XML
   adb shell run-as $APP mkdir -p shared_prefs
   adb shell run-as $APP cp "/data/local/tmp/$PREFS" "shared_prefs/$PREFS"
   adb logcat -c
-  adb shell am start -W -n $APP/.MainActivity >/dev/null
+  adb shell am start -W -n $APP/com.chessheroz.offline.MainActivity >/dev/null
   expect "menu theme starts" "MENU started at 0 ms, playing=true" 20
   sleep 6
   adb shell input tap $((w / 2)) $((h * 69 / 100))   # CONTINUE GAME
@@ -41,7 +41,7 @@ sleep 6; adb logcat -c; adb emu gsm call 5551234; expect "a phone call silences 
 adb logcat -c; adb emu gsm cancel 5551234; expect "it comes back after the call" "GAME started at [0-9]{4,} ms, playing=true" 20
 sleep 4; adb logcat -c; adb shell input keyevent KEYCODE_HOME; expect "leaving the app frees the player" "GAME released at [0-9]{4,}" 10
 adb logcat -c; sleep 4; [ -z "$(note)" ] && echo "OK      silent in the background" || { echo "FAILED  music in the background"; failed=1; }
-adb shell am start -n $APP/.MainActivity >/dev/null; expect "the theme goes on where it was left" "GAME started at [0-9]{4,} ms, playing=true" 15
+adb shell am start -n $APP/com.chessheroz.offline.MainActivity >/dev/null; expect "the theme goes on where it was left" "GAME started at [0-9]{4,} ms, playing=true" 15
 echo "== boss";     begin "h2h4 g7g5 h4g5 e7e6 h1h7 d8g5 h7f7 g5g2 f7d7 g2g1 d7c7 g1f2 e1f2 h8h3 c7c8 e8d7 c8b8 a8b8 f1h3 f8g7 h3e6 d7e6 c2c3 g7c3 d2c3 b7b6 d1e1 a7a5 b2b3 b8c8 c1b2 c8c3 e1c3 e6d5 c3a5 b6a5" 600000 600000; expect "boss theme" "BOSS started at 0 ms, playing=true" 15
 echo "== low clock, then defeat"; begin "a2a3 h7h6 b2b3 g7g6 h2h3 a7a6" 11000 600000; expect "tension theme" "TENSION started at 0 ms, playing=true" 15; expect "defeat theme after the fanfare" "DEFEAT started at 0 ms, playing=true" 40; expect "tension player is freed" "TENSION released" 5
 echo "== victory";  begin "a2a3 h7h6 b2b3 g7g6 h2h3" 600000 1; expect "victory theme after the fanfare" "VICTORY started at 0 ms, playing=true" 40

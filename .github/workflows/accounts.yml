@@ -1,0 +1,70 @@
+name: Accounts
+# Signing in, saving, changing phones and deleting an account, against the test server of Firebase.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/accounts.yml'
+      - 'scripts/account_check.py'
+      - 'firestore.rules'
+      - 'firebase.json'
+      - 'app/build.gradle.kts'
+      - 'app/src/main/AndroidManifest.xml'
+      - 'app/src/main/java/com/chessheroz/offline/Accounts.kt'
+      - 'app/src/main/java/com/chessheroz/offline/LoginActivity.kt'
+      - 'app/src/main/java/com/chessheroz/offline/SignIn.kt'
+permissions:
+  contents: read
+jobs:
+  accounts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Start the test server
+        run: |
+          npm install --no-fund --no-audit --prefix "$RUNNER_TEMP/fb" firebase-tools@14
+          JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" nohup "$RUNNER_TEMP/fb/node_modules/.bin/firebase" emulators:start --project demo-obsidian --only auth,firestore > "$RUNNER_TEMP/server.txt" 2>&1 &
+          for _ in $(seq 1 90); do curl -s http://127.0.0.1:9099 >/dev/null && curl -s http://127.0.0.1:8080 >/dev/null && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/server.txt"; exit 1
+      - name: Test the account code
+        run: FIREBASE_TEST=127.0.0.1 gradle testDebugUnitTest --tests '*AccountsTest'
+      - name: Build the app for the test server
+        run: |
+          echo '{"emulator":"10.0.2.2","project_info":{"project_id":"demo-obsidian"},"client":[{"client_info":{"android_client_info":{"package_name":"com.obsidiangambit.chess"}},"oauth_client":[],"api_key":[{"current_key":"KEY"}]}]}' > app/src/main/assets/google-services.json
+          mkdir -p app/src/debug
+          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"><application android:usesCleartextTraffic="true" tools:replace="android:usesCleartextTraffic"/></manifest>' > app/src/debug/AndroidManifest.xml
+          gradle assembleDebug
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+          "$AAPT" dump permissions app/build/outputs/apk/debug/app-debug.apk | tee /tmp/permissions
+          ! grep -E 'AD_ID|ADSERVICES|REFERRER' /tmp/permissions
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Use the login screen in the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 18
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 scripts/account_check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: account-screens
+          path: shots

@@ -1,7 +1,7 @@
 # Release on Google Play
 
 ## 1. Before the first upload
-- **Package name.** It is `com.chessheroz.offline` now and can never change after the first upload. It contains the name of another game, so choose an own one first (`applicationId` in `app/build.gradle.kts`, `APP` in `scripts/`).
+- **Package name.** `com.obsidiangambit.chess`. It can never change after the first upload.
 - **Match server.** Online matches use free public servers meant for tests. Set own ones in `OnlineLink.kt`.
 
 ## 2. The private key
@@ -23,6 +23,6 @@ Actions, "Store build", Run workflow. The button appears when `release.yml` is o
 
 ## 4. Play Console
 1. Create the app with the texts and pictures in `docs/store`.
-2. Host `docs/privacy.html` at a public address (GitHub Pages works) and enter it.
+2. Enter the public address of `web/privacy.html`, and that of `web/delete-account.html` in the data deletion questions.
 3. A new personal account needs a closed test with at least 12 testers for 14 days in a row before the game can go public.
 4. Apply for production access.
