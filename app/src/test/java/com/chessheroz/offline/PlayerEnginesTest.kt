@@ -85,6 +85,13 @@ class PlayerEnginesTest {
         assertTrue("moveTimeMs:5000" in PlayerEngines.question(p, listOf("e2e4"), PlayerEngines.moveTime(600_000), 600_000, 5))
     }
 
+    @Test fun moveBudgetNeverInventsTimeAfterFlagFall() {
+        assertEquals(0L, PlayerEngines.moveTime(0L))
+        assertEquals(0L, PlayerEngines.moveTime(-50L))
+        assertEquals(30L, PlayerEngines.moveTime(1L))
+        assertEquals(5_000L, PlayerEngines.moveTime(1_000_000L))
+    }
+
     @Test fun ratingsFollowElo() {
         assertEquals(Record(1516, 1, 1), Record().after(1.0, 1500)); assertEquals(1484, Record().after(0.0, 1500).rating)
         assertEquals(1500, Record().after(.5, 1500).rating); assertEquals(0, Record(streak = 4).after(.5, 1500).streak)
