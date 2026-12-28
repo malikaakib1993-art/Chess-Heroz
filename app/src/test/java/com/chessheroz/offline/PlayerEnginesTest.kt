@@ -48,6 +48,17 @@ class PlayerEnginesTest {
         assertEquals(first, PlayerEngines.all.first().id)
     }
 
+
+    @Test fun saveRejectsUnknownOrUnsafeUpdateIds() {
+        PlayerEngines.load(folder)
+        assertNull(PlayerEngines.save(folder, "../escape", "bad", "code"))
+        assertNull(PlayerEngines.save(folder, "E99", "missing", "code"))
+        assertFalse(File(folder.parentFile, "escape.js").exists())
+        val id = PlayerEngines.save(folder, null, "safe", "code")!!
+        assertEquals(id, PlayerEngines.save(folder, id, "renamed", "new code"))
+        assertEquals("new code", PlayerEngines.find(id)!!.code)
+    }
+
     @Test fun codeIsTakenOutOfAnAiAnswer() {
         assertEquals("function chooseMove(g) { return g.legalMoves[0]; }",
             PlayerEngines.cleanCode("Sure! Here it is:\r\n```javascript\r\nexport default function chooseMove(g) { return g.legalMoves[0]; }\r\n```\r\nHave fun"))
