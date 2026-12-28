@@ -2,10 +2,7 @@ package com.chessheroz.offline
 
 import android.animation.ValueAnimator
 import android.app.Activity
-import android.app.AlertDialog
-import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -178,10 +175,7 @@ private class ChessView : View(AppContextHolder.context) {
     private val searchExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var activeSearch: Any? = null
     private var stopSearch: () -> Unit = {}
-    private val engineDirectory = context.applicationInfo.nativeLibraryDir.orEmpty()
-    private val installedEngines = Engines.installed(engineDirectory)
-    /** Running engine programs; never more than the two that play. */
-    private val engines = HashMap<String, UciEngine>()
+    private val installedEngines = emptyList<String>()
     private var whiteId = Engines.YOU
     private var blackId = GothicArt.QUEEN
     /** Engine picked by the player, or empty for the selected ruler. */
@@ -198,7 +192,6 @@ private class ChessView : View(AppContextHolder.context) {
     private var setupSize = 8
     private var setupJoin = true
     private var prize = 0
-    private var failedEngine = ""
     private var visible = true
     private val clockStart = Runnable {
         if (visible && screen == "BOARD" && !gameFinished && human(pos.white) && !clock.running) { clock.run(pos.white, SystemClock.uptimeMillis()); invalidate() }
@@ -231,11 +224,11 @@ private class ChessView : View(AppContextHolder.context) {
         sounds.effectsOn = soundEffects
         sounds.musicOn = musicEnabled
         selectedAvatar = if (preferences.getString("selected_avatar", "") in listOf(GothicArt.KING, "NATALIA")) GothicArt.KING else GothicArt.QUEEN
-        opponent = preferences.getString("opponent", "").orEmpty().takeIf { it in installedEngines }.orEmpty()
+        opponent = ""
         clockEnabled = preferences.getBoolean("match_clock", true)
         watchSpeed = preferences.getInt("watch_speed", 1).coerceIn(1, 30)
         // An update can drop an engine; a tournament that needs it cannot go on.
-        tournament = Tournament.load(preferences.getString("tournament", "").orEmpty())?.takeIf { cup -> cup.players.all { Engines.find(it) == null || it in installedEngines } }
+        tournament = Tournament.load(preferences.getString("tournament", "").orEmpty())?.takeIf { cup -> cup.players.all { it == Engines.YOU || it == GothicArt.QUEEN || it == GothicArt.KING } }
         blackId = chosenOpponent()
         history.add(pos.copyDeep())
         restoreSavedGame()
@@ -289,7 +282,7 @@ private class ChessView : View(AppContextHolder.context) {
         gameIntroAnimator?.cancel()
         gameIntroProgress = 0f
         introSince = SystemClock.uptimeMillis()
-        comment = if (!watching && Engines.find(topId) == null) "Kneel, or take my crown." else ""
+        comment = if (!watching) "Kneel, or take my crown." else ""
         gameIntroAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 2300L
             addUpdateListener { gameIntroProgress = it.animatedValue as Float; invalidate() }
@@ -456,11 +449,11 @@ private class ChessView : View(AppContextHolder.context) {
         val textLeft = w * .235f
         val textWidth = w * .40f
         art.label(c, title(topId), textLeft, card.top + w * .062f, w * .044f, GothicArt.GLOW, textWidth * .66f, heading = true, left = true, metal = true)
-        if (!watching && !(isThinking() && Engines.find(topId) != null)) for (i in 0..difficulty) art.gem(c, textLeft + min(art.width(title(topId), w * .044f), textWidth * .66f) + w * (.026f + i * .024f), card.top + w * .048f, w * .009f)
+        if (!watching) for (i in 0..difficulty) art.gem(c, textLeft + min(art.width(title(topId), w * .044f), textWidth * .66f) + w * (.026f + i * .024f), card.top + w * .048f, w * .009f)
         if (message != typedMessage) { typedMessage = message; typedSince = now }
         art.label(c, (if (hurried()) message else message.take(((now - typedSince) / 22L).toInt() + 1)), textLeft, card.top + w * .100f, w * .029f, if (inCheckNow()) GothicArt.FLAME else GothicArt.IVORY, textWidth, bold = true, left = true)
         val opening = openingName()
-        val searched = if (isThinking()) engines[idOf(pos.white)]?.info.orEmpty() else ""
+        val searched = ""
         val footer = if (comment.isNotEmpty()) "“$comment”" else searched.ifEmpty { opening }
         if (footer.isNotEmpty()) art.label(c, footer, textLeft, card.top + w * .137f, w * .027f, GothicArt.MUTED, textWidth, left = true)
         // Keep the opening visible even while the engine reports depth or a ruler speaks.
@@ -1067,12 +1060,13 @@ private class ChessView : View(AppContextHolder.context) {
                     if (name.startsWith("OPENING_")) openingDetail = name.removePrefix("OPENING_").toInt()
                     if (name.startsWith("RIVAL_")) {
                         val rival = name.removePrefix("RIVAL_")
-                        if (Engines.find(rival) != null) opponent = rival else { opponent = ""; selectedAvatar = rival }
+                        opponent = ""
+                        selectedAvatar = rival
                         savePreferences()
                     }
-                    if (name.startsWith("LICENCE_")) showLicence(name.removePrefix("LICENCE_"))
                     when (name) {
                         "PLAY NOW" -> startGame()
+                        "ENGINE ARENA" -> context.startActivity(Intent(context, ArenaActivity::class.java))
                         "CONTINUE" -> { screen = "BOARD"; clock.setSpeed(if (watching) watchSpeed else 1, SystemClock.uptimeMillis()); scheduleAiTurn() }
                         "PRACTICE" -> screen = "PRACTICE"
                         "PRACTICE_LEVEL_0" -> { difficulty = 0; savePreferences() }
@@ -1086,7 +1080,6 @@ private class ChessView : View(AppContextHolder.context) {
                         "SETUP_START" -> { tournament = Tournament.create(setupCup, tournamentField()); tournamentMatch = null; savePreferences() }
                         "NEXT_MATCH" -> startTournamentMatch()
                         "END_TOURNAMENT" -> endTournament()
-                        "CREDITS" -> screen = "CREDITS"
                         "BACK_SETTINGS" -> screen = "SETTINGS"
                         "CLOCK" -> { clockEnabled = !clockEnabled; clock.stop(SystemClock.uptimeMillis()); savePreferences() }
                         "COLLECTION" -> { screen = "COLLECTION"; previewBoard = boardTheme; collectionNote = "" }
@@ -1310,9 +1303,10 @@ private class ChessView : View(AppContextHolder.context) {
                 art.playButton(c, play, "PLAY", w, now, isPressed(play))
                 c.restore()
                 if (resumable) item("CONTINUE", "CONTINUE GAME", RectF(w * .20f, h * .698f, w * .80f, h * .752f), 1, false, .036f)
+                item("ENGINE ARENA", "ENGINE ARENA", RectF(w * .20f, h * .755f, w * .80f, h * .805f), 2, true, .034f)
                 listOf("PRACTICE", "TOURNAMENT", "COLLECTION", "SETTINGS").forEachIndexed { index, name ->
                     val x = w * (.045f + index * .235f)
-                    val r = RectF(x, h * .790f, x + w * .205f, h * .790f + w * .25f)
+                    val r = RectF(x, h * .825f, x + w * .205f, h * .825f + w * .25f)
                     rects[name] = r
                     val rise = easeOut((age - 120L - index * 70L) / 340f)
                     c.save(); c.translate(0f, (1f - rise) * w * .4f)
@@ -1331,7 +1325,7 @@ private class ChessView : View(AppContextHolder.context) {
                     art.panel(c, r, w, active = chosen || isPressed(r))
                     art.guardian(c, id, r.left + w * .062f, r.centerY() - h * .004f, w * .040f, now, chosen)
                     art.label(c, title(id), r.left + w * .118f, r.centerY() + h * .001f, w * .029f, if (chosen) GothicArt.GLOW else GothicArt.IVORY, w * .150f, bold = true, left = true)
-                    art.label(c, Engines.find(id)?.let { "ENGINE ${it.version}" } ?: "RULER", r.left + w * .118f, r.centerY() + h * .019f, w * .022f, GothicArt.MUTED, w * .150f, left = true)
+                    art.label(c, "RULER", r.left + w * .118f, r.centerY() + h * .019f, w * .022f, GothicArt.MUTED, w * .150f, left = true)
                 }
                 val levels = h * .625f
                 art.label(c, when {
@@ -1407,7 +1401,7 @@ private class ChessView : View(AppContextHolder.context) {
                     "CLOCK" to "MATCH CLOCK  •  ${if (clockEnabled) "10 MINUTES" else "OFF"}",
                     "COORDINATES" to "BOARD COORDINATES  •  ${if (coordinatesEnabled) "ON" else "OFF"}",
                     "TRAILS" to "LAST MOVE TRAIL  •  ${if (moveTrailsEnabled) "ON" else "OFF"}",
-                    "CREDITS" to "ENGINES AND LICENCES"
+                    "ENGINE ARENA" to "CREATE AND PLAY YOUR OWN ENGINES"
                 ).forEachIndexed { index, (name, label) ->
                     val top = h * .185f + index * h * .083f
                     item(name, label, RectF(w * .11f, top, w * .89f, top + h * .066f), index)
@@ -1425,7 +1419,7 @@ private class ChessView : View(AppContextHolder.context) {
         val event = tournament
         if (event == null) {
             heading("TOURNAMENT", "EVERY MATCH: 10 MINUTES EACH")
-            val field = if (setupJoin) installedEngines.size + 3 else installedEngines.size
+            val field = if (setupJoin) 3 else 2
             val players = min(setupSize, field)
             art.guardian(c, if (setupJoin) Engines.YOU else installedEngines.firstOrNull() ?: GothicArt.KING, w / 2f, h * .27f, w * .14f, now)
             val games = if (setupCup) players - 1 else players * (players - 1) / 2
@@ -1434,8 +1428,8 @@ private class ChessView : View(AppContextHolder.context) {
             item("SETUP_SIZE", "$players PLAYERS  •  $games MATCHES", RectF(w * .09f, h * .565f, w * .91f, h * .635f), 2, false, .036f)
             if (setupJoin) item("DIFFICULTY", "RIVALS AGAINST YOU  •  ${listOf("EASY", "NORMAL", "HARD")[difficulty]}", RectF(w * .09f, h * .655f, w * .91f, h * .725f), 3, false, .032f)
             else art.label(c, "ENGINES PLAY AT FULL STRENGTH, 10× AND 30× SPEED POSSIBLE", w / 2f, h * .695f, w * .027f, GothicArt.MUTED, w * .9f, bold = true)
-            if (players >= 3) item("SETUP_START", "START TOURNAMENT", RectF(w * .09f, h * .765f, w * .91f, h * .845f), 4, true, .045f)
-            else art.label(c, "THIS BUILD HAS NO ENGINES", w / 2f, h * .81f, w * .034f, GothicArt.FLAME, w * .9f, bold = true)
+            if (players >= if (setupJoin) 3 else 2) item("SETUP_START", "START TOURNAMENT", RectF(w * .09f, h * .765f, w * .91f, h * .845f), 4, true, .045f)
+            else art.label(c, "ADD MORE PLAYERS", w / 2f, h * .81f, w * .034f, GothicArt.FLAME, w * .9f, bold = true)
             item("BACK", "BACK TO HOME", back, 5, false, .034f)
             return
         }
@@ -1649,12 +1643,9 @@ private class ChessView : View(AppContextHolder.context) {
     /** Applies a new level or speed to an engine that is already thinking. */
     private fun restartSearch() { if (!human(pos.white) && !gameFinished) scheduleAiTurn() }
 
-    private fun closeEngines() {
-        engines.values.forEach { it.close() }
-        engines.clear()
-    }
+    private fun closeEngines() = Unit
 
-    /** Searches off the UI thread; a result is dropped if the search was cancelled meanwhile. */
+    /** Searches with the built-in chess AI off the UI thread; stale results are discarded. */
     private fun requestMove(who: String, onMove: (Move) -> Unit) {
         val token = Any()
         activeSearch = token
@@ -1662,60 +1653,28 @@ private class ChessView : View(AppContextHolder.context) {
         val level = difficulty
         val left = clock.left(position.white, SystemClock.uptimeMillis())
         val speed = clock.speed
-        var prepare = {}
-        val search: () -> Move?
-        if (Engines.find(who) == null) {
-            val ruler = ChessEngine()
-            stopSearch = { ruler.cancel() }
-            // On a fast or nearly empty clock a ruler has to hurry too.
-            val most = if (timed) (left / speed / 30).coerceAtLeast(30L) else Long.MAX_VALUE
-            search = { ruler.chooseMove(position, level, min(ChessEngine.timeLimitFor(level), most)) }
-        } else {
-            engines.keys.filter { it != whiteId && it != blackId }.forEach { engines.remove(it)?.close() }
-            val engine = engines.getOrPut(who) { UciEngine(Engines.file(engineDirectory, who)) }
-            stopSearch = { engine.stop() }
-            prepare = { engine.prepare() }
-            val now = SystemClock.uptimeMillis()
-            // The program gets real time: a clock running ten times faster leaves a tenth of it.
-            fun budget(white: Boolean) = if (timed) clock.left(white, now) / clock.speed - ENGINE_MARGIN else ChessClock.START / 2
-            val timeLeft = budget(position.white)
-            val order = Engines.order(level, budget(true), budget(false), position.white, !watching)
-            val moves = playedMoves.toList()
-            search = {
-                val name = engine.bestMove(moves, order, timeLeft + 5_000L)
-                ChessRules.legal(position).firstOrNull { ChessRules.uci(it) == name }
-            }
-        }
+        val ruler = ChessEngine()
+        stopSearch = { ruler.cancel() }
+        val most = if (timed) (left / speed / 30).coerceAtLeast(30L) else Long.MAX_VALUE
         searchExecutor.execute {
             if (activeSearch !== token) return@execute
-            prepare()
             val began = System.nanoTime()
-            val move = search()
+            val move = ruler.chooseMove(position, level, min(ChessEngine.timeLimitFor(level), most))
             val used = (System.nanoTime() - began) / 1_000_000L
             post {
                 if (activeSearch === token) {
                     activeSearch = null
-                    // Only thinking costs time, not loading a program or drawing the screen.
                     if (who == idOf(position.white) && clock.running) {
                         val multiplier = speed.toLong().coerceAtLeast(1L)
                         val remaining = if (used >= left / multiplier) 0L else left - used * multiplier
                         clock.settle(position.white, remaining)
                         if (move != null && clock.left(position.white, 0L) <= 0L) { flagFell(position.white); return@post }
                     }
-                    if (move != null) onMove(move) else if (Engines.find(who) != null) engineFailed(who)
+                    if (move != null) onMove(move)
                     invalidate()
                 }
             }
         }
-    }
-
-    /** An engine that crashes or gives an illegal move is started afresh once, then it forfeits the game. */
-    private fun engineFailed(who: String) {
-        engines.remove(who)?.close()
-        if (failedEngine != who) { failedEngine = who; scheduleAiTurn(); return }
-        failedEngine = ""
-        val winner = if (whiteId == who) blackId else whiteId
-        finish(winner, "${title(who)} DOES NOT RUN HERE • " + wins(winner))
     }
 
     private fun stopMoveEffects() {
@@ -1764,7 +1723,7 @@ private class ChessView : View(AppContextHolder.context) {
 
     /** Who takes part, by the choices on the set-up screen. */
     private fun tournamentField(): List<String> {
-        val rivals = (if (setupJoin) installedEngines + GothicArt.QUEEN + GothicArt.KING else installedEngines).shuffled()
+        val rivals = listOf(GothicArt.QUEEN, GothicArt.KING).shuffled()
         return if (setupJoin) listOf(Engines.YOU) + rivals.take(setupSize - 1) else rivals.take(setupSize)
     }
 
@@ -1782,18 +1741,6 @@ private class ChessView : View(AppContextHolder.context) {
         resetGame()
     }
 
-    private fun showLicence(id: String) {
-        val engine = Engines.find(id) ?: return
-        val text = try { context.assets.open("licences/$id.txt").bufferedReader().use { it.readText() } } catch (_: java.io.IOException) { "" }
-        AlertDialog.Builder(context)
-            .setTitle("${engine.title} ${engine.version}")
-            .setMessage("By ${engine.author}\nLicence: ${engine.licence}\nSource code: ${engine.source}\n\n$text")
-            .setPositiveButton("CLOSE", null)
-            .setNeutralButton("SOURCE CODE") { _, _ ->
-                try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(engine.source))) } catch (_: ActivityNotFoundException) { }
-            }
-            .show()
-    }
 
     private fun resetGame() {
         cancelPendingAiTurn()
@@ -1806,7 +1753,6 @@ private class ChessView : View(AppContextHolder.context) {
         lastMove = null; lastMoveAt = 0L; lastCapture = false
         announcedOpening = ""
         openingLine = emptyList()
-        failedEngine = ""
         winnerId = ""
         clock.reset()
         clock.setSpeed(1, SystemClock.uptimeMillis())
@@ -1832,7 +1778,6 @@ private class ChessView : View(AppContextHolder.context) {
     fun handleBack(): Boolean {
         if (screen == "HOME" || screen == "SPLASH") return false
         if (openingDetail >= 0) { openingDetail = -1; invalidate(); return true }
-        if (screen == "CREDITS") { screen = "SETTINGS"; invalidate(); return true }
         if (promotionMove != null) { promotionMove = null; selected = -1; targets = emptyList(); invalidate(); return true }
         goHome()
         return true
@@ -1860,7 +1805,7 @@ private class ChessView : View(AppContextHolder.context) {
                 preferences.edit().putString("saved_game", "").putString("saved_seats", "").apply()
             }
             if (seats == null) { discardInvalidSave(); return }
-            fun known(id: String) = id == Engines.YOU || id == GothicArt.QUEEN || id == GothicArt.KING || id in installedEngines
+            fun known(id: String) = id == Engines.YOU || id == GothicArt.QUEEN || id == GothicArt.KING
             val match = tournament?.next
             if (!known(seats.white) || !known(seats.black) ||
                 seats.inTournament && (match?.white != seats.white || match.black != seats.black)) {
@@ -1929,7 +1874,7 @@ private class ChessView : View(AppContextHolder.context) {
         }
         comment = when {
             // Only the rulers talk; engines show what they calculate instead.
-            gameFinished || watching || Engines.find(topId) != null -> ""
+            gameFinished || watching -> ""
             tactic != null -> if (mine) "Clever. I did not see that." else if (tactic == "FORK") "Two threats, one move." else "Did you see it coming?"
             inCheckNow() -> if (mine) "My king feels the cold." else "Guard your king."
             recapture -> if (mine) "An even trade, then." else "I take back what is mine."
