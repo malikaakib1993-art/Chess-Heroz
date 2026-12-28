@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -16,7 +18,7 @@ android {
         versionName = "0.9.0"
     }
     // Public numbers of the Facebook app, from app/facebook.properties; without them there is no Facebook button.
-    val facebook = java.util.Properties().apply { file("facebook.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+    val facebook = Properties().apply { file("facebook.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
     defaultConfig {
         resValue("string", "facebook_app_id", facebook.getProperty("app_id", "0").trim())
         resValue("string", "facebook_client_token", facebook.getProperty("client_token", "0").trim())
