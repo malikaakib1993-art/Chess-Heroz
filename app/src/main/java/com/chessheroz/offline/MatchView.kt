@@ -32,6 +32,8 @@ internal class MatchView(
         private const val VS_TIME = 2_600L
         private const val SLIDE = 240L
         private const val BANNER = 1_700L
+        private const val OPENING_BANNER = 2_300L
+        private const val OPENING_BANNER_FAST = 1_100L
         /** Longest thinking time of a player's engine, whatever its clock says. */
         private const val ENGINE_LIMIT = 30_000L
         private const val FAST = 8
@@ -42,7 +44,7 @@ internal class MatchView(
         private const val RED = 0xffff1e1e.toInt()
     }
 
-    private class Banner(val title: String, val note: String, val since: Long)
+    private class Banner(val title: String, val note: String, val since: Long, val lasts: Long = BANNER, val opening: Boolean = false)
 
     val game = ArenaGame()
     private val art = GothicArt(resources)
@@ -91,6 +93,7 @@ internal class MatchView(
 
     init {
         contentDescription = "Chess board"
+        worker.execute { Openings.prepare() }
         session?.myClock = { game.clock.left(bottomWhite, now()) }
         main.postDelayed({ begin() }, VS_TIME)
         Log.i(TAG, "start ${white.title} - ${black.title}")
@@ -115,12 +118,12 @@ internal class MatchView(
         val left = game.clock.left(side, now())
         when (player.kind) {
             Seat.Kind.REMOTE -> { }
-            Seat.Kind.PERSON -> if (helper.active) think(mine, Helper.LEVEL, min(Helper.TIME, left / 20), (calledAt + SUMMON - now()).coerceAtLeast(500L))
-            Seat.Kind.RULER -> think(mine, player.level, min(ChessEngine.timeLimitFor(player.level), left / 20) / speed, 450L / speed)
+            Seat.Kind.PERSON -> if (helper.active) think(mine, Helper.LEVEL, minOf(Helper.TIME, left / 20, PlayerEngines.openingTime(game.moves.size)), (calledAt + SUMMON - now()).coerceAtLeast(500L))
+            Seat.Kind.RULER -> think(mine, player.level, minOf(ChessEngine.timeLimitFor(player.level), left / 20, PlayerEngines.openingTime(game.moves.size)) / speed, 450L / speed)
             Seat.Kind.ENGINE -> {
                 val engine = player.engine ?: return
                 val since = now()
-                val time = (PlayerEngines.moveTime(left) / speed).coerceAtLeast(20L)
+                val time = (PlayerEngines.moveTime(left, game.moves.size) / speed).coerceAtLeast(20L)
                 val question = PlayerEngines.question(game.position, game.moves, time, left, game.clock.left(!side, since))
                 js.ask(if (side) "W" else "B", engine, question, min(left / speed + 200L, ENGINE_LIMIT), { depth, score -> if (mine == turn) { info = "Depth $depth   ${"%+.2f".format(score / 100f)}"; invalidate() } }) { answer ->
                     if (mine != turn || closed) return@ask
@@ -136,11 +139,13 @@ internal class MatchView(
     /** The built-in engine looks for a move, for LYRA or for SELENE; it is shown after [atLeast] at the earliest. */
     private fun think(mine: Int, level: Int, limit: Long, atLeast: Long) {
         val position = game.position.copyDeep()
+        val played = game.moves.size
         val since = now()
         try {
             worker.execute {
-                val move = ruler.chooseMove(position, level, limit.coerceAtLeast(20L))
-                main.postDelayed({ if (mine == turn && move != null) moved(ChessRules.uci(move)) }, (atLeast - (now() - since)).coerceAtLeast(0L))
+                // Known openings are played from the book at once.
+                val move = (if (played < Openings.longest) Openings.continuation(position) else null) ?: ruler.chooseMove(position, level, limit.coerceAtLeast(20L))?.let { ChessRules.uci(it) }
+                main.postDelayed({ if (mine == turn && move != null) moved(move) }, (atLeast - (now() - since)).coerceAtLeast(0L))
             }
         } catch (_: RejectedExecutionException) { }
     }
@@ -192,19 +197,23 @@ internal class MatchView(
         val castled = piece == 'k' && kotlin.math.abs(move.to - move.from) == 2
         val check = ChessRules.inCheck(game.position)
         val tactic = ChessTactics.name(move, game.position)
-        val opening = Openings.find(game.moves)?.name.orEmpty()
+        val opening = if (game.moves.size <= Openings.longest + 4) Openings.at(game.position)?.name.orEmpty() else ""
         val reward = if (person != null && opening.isNotEmpty() && opening != openingName) onOpening(opening) else 0
         val title = when {
             game.end != null -> null
             move.promotion != ' ' -> "PROMOTION"
+            opening.isNotEmpty() && opening != openingName -> opening
             castled -> "CASTLING"
             tactic != null -> tactic
             check -> "CHECK"
-            opening.isNotEmpty() && opening != openingName -> opening
             else -> null
         }
-        if (opening.isNotEmpty()) openingName = opening
-        if (title != null && !fast) banner = Banner(title, if (reward > 0 && title == opening) "+$reward crowns" else "", time)
+        val named = opening.isNotEmpty() && title == opening
+        if (opening.isNotEmpty()) { if (opening != openingName) Log.i(TAG, "opening $opening"); openingName = opening }
+        // The name of an opening is not cut short by the check or tactic of the next move.
+        val busy = banner?.let { it.opening && time - it.since < it.lasts } == true
+        if (title != null && (named || !fast && !busy))
+            banner = Banner(title, if (reward > 0 && named) "+$reward crowns" else "", time, if (!named) BANNER else if (fast) OPENING_BANNER_FAST else OPENING_BANNER, named)
         when {
             check -> sounds.play("check")
             move.promotion != ' ' -> sounds.play("promotion")
@@ -385,13 +394,16 @@ internal class MatchView(
         show.player(c, RectF(left, area.bottom, left + side, below.top), seat(bottomWhite), game, bottomWhite, time, blue = false, active = running(bottomWhite))
         controls(c, below, side, time)
         status(c, w, layout.statusBaseline, side)
+        // The name of the opening stays in view above the rival, where there is room.
+        if (openingName.isNotEmpty() && began && game.end == null && game.moves.size < 40 && top > side * .09f)
+            art.label(c, show.name(openingName), w / 2f, top - side * .030f, side * .044f, GothicArt.GLOW, w * .92f, heading = true)
         val shown = banner
         if (shown != null) {
-            if (time - shown.since > BANNER) banner = null else {
+            if (time - shown.since > shown.lasts) banner = null else {
                 // Keep the animated opening/tactic scroll inside the board, never over the lower player bar.
                 c.save()
                 c.clipRect(area)
-                show.banner(c, shown.title, shown.note, w, area.centerY() - side * .06f, side, (time - shown.since) / BANNER.toFloat())
+                show.banner(c, shown.title, shown.note, w, area.centerY() - side * .06f, side, (time - shown.since) / shown.lasts.toFloat())
                 c.restore()
             }
         }

@@ -2,6 +2,8 @@ package com.chessheroz.offline
 
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,4 +72,28 @@ class OpeningsTest {
     }
 
     @Test fun noBookReplyOutsideTheBook() = assertNull(Openings.reply(moves("a2a3"), emptySet()))
+
+    @Test fun openingsAreKnownByTheirPosition() {
+        for (opening in Openings.all) assertNotNull(opening.name, Openings.at(Openings.position(opening)))
+        // The Queen's Gambit Declined, reached over the English Opening.
+        val other = moves("c2c4 e7e6 d2d4 d7d5").fold(ChessRules.initial()) { p, name -> ChessRules.apply(p, ChessRules.legal(p).first { ChessRules.uci(it) == name }) }
+        assertEquals("QUEEN'S GAMBIT DECLINED", Openings.at(other)?.name)
+        assertNull(Openings.at(ChessRules.initial()))
+    }
+
+    @Test fun theComputerPlaysNamedOpenings() {
+        val seen = HashSet<String>()
+        repeat(300) { seed ->
+            val random = Random(seed); var position = ChessRules.initial(); var named = 0; var ply = 0
+            while (true) {
+                val name = Openings.continuation(position, random) ?: break
+                position = ChessRules.apply(position, ChessRules.legal(position).first { ChessRules.uci(it) == name })
+                Openings.at(position)?.let { named++; seen.add(it.name) }
+                ply++; assertTrue("the book ends", ply <= 30)
+            }
+            assertTrue("game $seed: $named names in $ply moves", named >= 1 && ply >= 2)
+        }
+        assertTrue("${seen.size} different openings", seen.size > 60)
+        assertFalse("GROB OPENING" in seen)
+    }
 }

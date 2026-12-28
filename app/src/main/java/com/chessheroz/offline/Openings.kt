@@ -99,6 +99,64 @@ internal object Openings {
         "TORRE ATTACK" to "d2d4 g8f6 g1f3 e7e6 c1g5",
         "COLLE SYSTEM" to "d2d4 d7d5 g1f3 g8f6 e2e3 e7e6 f1d3",
         "VERESOV ATTACK" to "d2d4 d7d5 b1c3 g8f6 c1g5",
+        "KING'S PAWN OPENING" to "e2e4",
+        "QUEEN'S PAWN OPENING" to "d2d4",
+        "QUEEN'S PAWN GAME" to "d2d4 d7d5",
+        "LARSEN'S OPENING" to "b2b3",
+        "VAN GEET OPENING" to "b1c3",
+        "VAN'T KRUIJS OPENING" to "e2e3",
+        "KING'S FIANCHETTO" to "g2g3",
+        "MODERN DEFENCE" to "e2e4 g7g6",
+        "NIMZOWITSCH DEFENCE" to "e2e4 b8c6",
+        "OWEN'S DEFENCE" to "e2e4 b7b6",
+        "PIRC SETUP" to "e2e4 d7d6",
+        "DAMIANO DEFENCE" to "e2e4 e7e5 g1f3 f7f6",
+        "LATVIAN GAMBIT" to "e2e4 e7e5 g1f3 f7f5",
+        "ELEPHANT GAMBIT" to "e2e4 e7e5 g1f3 d7d5",
+        "KNIGHTS OF THE KING'S PAWN" to "e2e4 e7e5 g1f3 b8c6",
+        "THREE KNIGHTS GAME" to "e2e4 e7e5 g1f3 b8c6 b1c3",
+        "CENTER GAME ACCEPTED" to "e2e4 e7e5 d2d4 e5d4",
+        "VIENNA FALKBEER" to "e2e4 e7e5 b1c3 g8f6",
+        "BISHOP'S OPENING BERLIN" to "e2e4 e7e5 f1c4 g8f6",
+        "SCOTCH GAME ACCEPTED" to "e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4",
+        "SCOTCH SCHMIDT VARIATION" to "e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6",
+        "SCOTCH CLASSICAL" to "e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 f8c5",
+        "FRIED LIVER ATTACK" to "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 f3g5 d7d5 e4d5 f6d5 g5f7",
+        "TWO KNIGHTS KNIGHT ATTACK" to "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 f3g5",
+        "GIUOCO PIANISSIMO" to "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 d2d3",
+        "ITALIAN CLASSICAL" to "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3",
+        "HUNGARIAN DEFENCE" to "e2e4 e7e5 g1f3 b8c6 f1c4 f8e7",
+        "SPANISH FOUR KNIGHTS" to "e2e4 e7e5 g1f3 b8c6 b1c3 g8f6 f1b5",
+        "PETROV CLASSICAL" to "e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4",
+        "STEINITZ DEFENCE" to "e2e4 e7e5 g1f3 b8c6 f1b5 d7d6",
+        "CLOSED RUY LOPEZ" to "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7",
+        "OPEN RUY LOPEZ" to "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f6e4",
+        "OPEN SICILIAN" to "e2e4 c7c5 g1f3 d7d6 d2d4",
+        "OLD SICILIAN" to "e2e4 c7c5 g1f3 b8c6",
+        "SICILIAN KAN" to "e2e4 c7c5 g1f3 e7e6 d2d4 c5d4 f3d4 a7a6",
+        "SMITH-MORRA GAMBIT" to "e2e4 c7c5 d2d4 c5d4 c2c3",
+        "SICILIAN ROSSOLIMO" to "e2e4 c7c5 g1f3 b8c6 f1b5",
+        "FRENCH CLASSICAL" to "e2e4 e7e6 d2d4 d7d5 b1c3 g8f6",
+        "FRENCH NORMAL VARIATION" to "e2e4 e7e6 d2d4 d7d5",
+        "CARO-KANN TWO KNIGHTS" to "e2e4 c7c6 b1c3 d7d5 g1f3",
+        "CARO-KANN EXCHANGE" to "e2e4 c7c6 d2d4 d7d5 e4d5 c6d5",
+        "SCANDINAVIAN MODERN" to "e2e4 d7d5 e4d5 g8f6",
+        "ALEKHINE MODERN" to "e2e4 g8f6 e4e5 f6d5 d2d4 d7d6 g1f3",
+        "LONDON SYSTEM INDIAN" to "d2d4 g8f6 c1f4",
+        "INDIAN KNIGHTS VARIATION" to "d2d4 g8f6 g1f3",
+        "INDIAN NORMAL VARIATION" to "d2d4 g8f6 c2c4",
+        "BOGO-INDIAN DEFENCE" to "d2d4 g8f6 c2c4 e7e6 g1f3 f8b4",
+        "KING'S INDIAN SETUP" to "d2d4 g8f6 c2c4 g7g6",
+        "BUDAPEST GAMBIT" to "d2d4 g8f6 c2c4 e7e5",
+        "QUEEN'S PAWN KNIGHT VARIATION" to "d2d4 d7d5 g1f3",
+        "QUEEN'S KNIGHT VARIATION" to "d2d4 d7d5 b1c3",
+        "ALBIN COUNTERGAMBIT" to "d2d4 d7d5 c2c4 e7e5",
+        "CHIGORIN DEFENCE" to "d2d4 d7d5 c2c4 b8c6",
+        "QUEEN'S GAMBIT EXCHANGE" to "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c4d5 e6d5",
+        "ENGLUND GAMBIT" to "d2d4 e7e5",
+        "REVERSED SICILIAN" to "c2c4 e7e5",
+        "ANGLO-INDIAN DEFENCE" to "c2c4 g8f6",
+        "RETI MAIN LINE" to "g1f3 d7d5 c2c4",
     ).map { (name, moves) -> Opening(name, moves.split(" ")) }
 
     // Longest lines first: opening recognition is on the hot path after every half-move.
@@ -112,6 +170,42 @@ internal object Openings {
             line.moves.size <= played.size && played.subList(0, line.moves.size) == line.moves
         }
     }
+
+    /** Openings by the position they lead to; the name with the longer line wins. */
+    private val byPosition: Map<String, Opening> by lazy { all.sortedBy { it.moves.size }.associateBy { ChessRules.positionKey(position(it)) } }
+
+    /** Longest line in the book, in half-moves. */
+    val longest: Int = all.maxOf { it.moves.size }
+
+    /** The opening that has exactly this position, whatever the order of the moves was. */
+    fun at(position: Position): Opening? = byPosition[ChessRules.positionKey(position)]
+
+    /**
+     * A move from the book for the position on the board, also when it was reached in another order; null outside
+     * the book. Joke openings are left to the players.
+     */
+    fun continuation(position: Position, random: Random = Random.Default): String? {
+        val legal = ChessRules.legal(position)
+        val known = legal.map { ChessRules.uci(it) to ChessRules.apply(position, it) }.filter { (_, after) -> ChessRules.positionKey(after) in onTheWay }.map { it.first }
+        val choice = if (ChessRules.positionKey(position) == start) known.filter { it !in JOKES } else known
+        return choice.randomOrNull(random)
+    }
+
+    private val start: String by lazy { ChessRules.positionKey(ChessRules.initial()) }
+    private val JOKES = setOf("g2g4", "b2b4", "f2f4", "e2e3", "b1c3", "g2g3")
+
+    /** All positions along the lines of the book, but not those of dubious defences. */
+    private val onTheWay: Set<String> by lazy {
+        val out = HashSet<String>()
+        for (opening in all) if (opening.name !in DUBIOUS) opening.moves.fold(ChessRules.initial()) { position, name ->
+            ChessRules.apply(position, ChessRules.legal(position).first { ChessRules.uci(it) == name }).also { out.add(ChessRules.positionKey(it)) }
+        }
+        out
+    }
+    private val DUBIOUS = setOf("DAMIANO DEFENCE", "LATVIAN GAMBIT", "ELEPHANT GAMBIT", "ENGLUND GAMBIT", "FRIED LIVER ATTACK", "GROB OPENING", "OWEN'S DEFENCE", "KING'S GAMBIT FALKEER COUNTERGAMBIT")
+
+    /** Builds the tables; about a hundred short games, so not on the thread that draws. */
+    fun prepare() { byPosition.size; onTheWay.size }
 
     /**
      * A book reply for the computer, or null outside the book. Lines the player has not unlocked

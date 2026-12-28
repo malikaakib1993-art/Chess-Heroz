@@ -214,13 +214,15 @@ internal class MatchArt(private val resources: Resources, private val art: Gothi
         path.close()
     }
 
+    /** "CARO-KANN DEFENCE" as "Caro-Kann Defence". */
+    fun name(title: String): String = if (title != title.uppercase()) title else title.lowercase().replace(Regex("(^|[ -])[a-z]")) { it.value.uppercase() }
+
     /** Gold frame with the name of an opening, a tactic or a special move. */
     fun banner(c: Canvas, title: String, note: String, w: Float, y: Float, size: Float, t: Float) {
         val show = easeOut(t / .16f) * (1f - ((t - .84f) / .16f).coerceIn(0f, 1f))
         val fw = min(size * .94f, w) * (.72f + .28f * easeOut(t / .16f)); val fh = fw * .56f
         fill(WHITE, show); box.set(w / 2f - fw / 2f, y - fh * .625f, w / 2f + fw / 2f, y + fh * .375f); c.drawBitmap(scroll, null, box, p)
-        val name = if (title == title.uppercase()) title.split(" ").joinToString(" ") { it.lowercase().replaceFirstChar { ch -> ch.uppercase() } } else title
-        art.label(c, name, w / 2f, y + fw * (if (note.isEmpty()) .028f else .012f), fw * .070f, withAlpha(WHITE, show), fw * .74f, bold = true)
+        art.label(c, name(title), w / 2f, y + fw * (if (note.isEmpty()) .028f else .012f), fw * .070f, withAlpha(WHITE, show), fw * .74f, bold = true)
         if (note.isNotEmpty()) art.label(c, note, w / 2f, y + fw * .076f, fw * .042f, withAlpha(GothicArt.GLOW, show), fw * .7f)
     }
 
