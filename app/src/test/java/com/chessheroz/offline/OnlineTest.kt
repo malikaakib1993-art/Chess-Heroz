@@ -130,6 +130,17 @@ class OnlineTest {
         fun reply(s: Socket, data: ByteArray) = synchronized(s) { s.getOutputStream().write(data); s.getOutputStream().flush() }
     }
 
+    @Test fun onlineMatchRejectsInvalidWireMetadataAndMoveHistory() {
+        fun receive(line: String) = OnlineMatch(true, Profile("HOST", false, 1500), Random(1)).receive(line)
+        val valid = "1|0123abcd||G|0|1|TEST|P|1500||1000||-1|1"
+        assertTrue(receive(valid).any { it.kind == OnlineMatch.Kind.JOINED })
+        assertTrue(receive(valid.replace("|G|", "|X|" )).isEmpty())
+        assertTrue(receive(valid.replace("|0|1|TEST|", "|0|2|TEST|" )).isEmpty())
+        assertTrue(receive(valid.replace("|TEST|P|", "|TEST|X|" )).isEmpty())
+        assertTrue(receive(valid.replace("||1000||", "||-1||" )).isEmpty())
+        assertTrue(receive(valid.replace("||1000||", "|e2e5|1000||" )).isEmpty())
+    }
+
     @Test fun encryptedRoomPayloadsAreSizeBounded() {
         val seal = RoomSeal("A23456")
         assertNull(seal.open(ByteArray(27)))
