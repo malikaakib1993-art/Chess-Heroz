@@ -8,10 +8,5 @@ package com.chessheroz.offline
 internal object Engines {
     const val YOU = "YOU"
 
-    fun title(id: String): String = when (id) {
-        YOU -> "YOU"
-        GothicArt.QUEEN -> "THE CRIMSON QUEEN"
-        GothicArt.KING -> "THE SHADOW KING"
-        else -> id
-    }
+    fun title(id: String): String = if (id == YOU) YOU else id
 }
