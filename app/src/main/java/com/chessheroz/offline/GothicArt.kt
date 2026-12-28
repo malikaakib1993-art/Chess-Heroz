@@ -607,6 +607,16 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         c.drawRect(outer.left, outer.top, outer.right, outer.bottom, p)
         p.strokeWidth = w * .0035f
         c.drawRect(r.left - w * .004f, r.top - w * .004f, r.right + w * .004f, r.bottom + w * .004f, p)
+        // A restrained bevel catches the arena light on the upper/left edges and
+        // deepens the lower/right edges, making the timber frame read as raised.
+        p.shader = null
+        p.strokeWidth = w * .003f
+        p.color = withAlpha(0xffffdf9b.toInt(), .48f)
+        c.drawLine(outer.left + w * .006f, outer.top + w * .006f, outer.right - w * .006f, outer.top + w * .006f, p)
+        c.drawLine(outer.left + w * .006f, outer.top + w * .006f, outer.left + w * .006f, outer.bottom - w * .006f, p)
+        p.color = withAlpha(0xff000000.toInt(), .58f)
+        c.drawLine(outer.left + w * .006f, outer.bottom - w * .006f, outer.right - w * .006f, outer.bottom - w * .006f, p)
+        c.drawLine(outer.right - w * .006f, outer.top + w * .006f, outer.right - w * .006f, outer.bottom - w * .006f, p)
         p.style = Paint.Style.FILL
         // Thorned gold corners
         for (sx in floatArrayOf(-1f, 1f)) for (sy in floatArrayOf(-1f, 1f)) {
