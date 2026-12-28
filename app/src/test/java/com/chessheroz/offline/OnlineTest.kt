@@ -200,4 +200,14 @@ class OnlineTest {
         }
         fail("no game with the host as White")
     }
+
+    @Test fun theAvatarTravelsToTheRival() {
+        val host = OnlineMatch(true, Profile("ANNA", false, 1500, 11), Random(1)); val guest = OnlineMatch(false, Profile("BEN", false, 1500), Random(2))
+        guest.receive(host.line(1_000L)); host.receive(guest.line(1_000L))
+        assertEquals(11, guest.peer?.avatar); assertEquals(0, host.peer?.avatar)
+        val old = OnlineMatch(true, Profile("OLD", false, 1500), Random(3))
+        val late = OnlineMatch(false, Profile("NEW", false, 1500, 5), Random(4)); val line = late.line(1_000L)
+        old.receive(line.substringBeforeLast('|')); assertEquals("a line without an avatar is fine", "NEW", old.peer?.name); assertEquals(0, old.peer?.avatar)
+        val odd = OnlineMatch(true, Profile("ODD", false, 1500), Random(5)); odd.receive(line.substringBeforeLast('|') + "|99"); assertEquals(0, odd.peer?.avatar)
+    }
 }

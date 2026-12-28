@@ -24,7 +24,7 @@ class AccountsTest {
         assertTrue(config.apiKey.isNotEmpty() && config.project.isNotEmpty()); assertFalse("no test server in the real game", config.testing)
     }
 
-    private val phone = Progress("AAKIB", Record(1540, 2, 5, 1, 2), 300, setOf("RUY LOPEZ", "ITALIAN GAME"), setOf(0, 8), mapOf("LYRA1" to 4), 2_000L, setOf(20815), setOf(20808))
+    private val phone = Progress("AAKIB", Record(1540, 2, 5, 1, 2), 300, setOf("RUY LOPEZ", "ITALIAN GAME"), setOf(0, 8), mapOf("LYRA1" to 4), 2_000L, setOf(20815), setOf(20808), 11, "abcd+/=")
     private val cloud = Progress("AAKIB", Record(1610, 0, 9, 2, 6), 120, setOf("RUY LOPEZ", "SICILIAN DEFENCE"), setOf(0, 4), mapOf("LYRA1" to 2, "LYRA2" to 1), 1_000L)
 
     @Test fun progressSurvivesTheJourney() {
@@ -39,6 +39,20 @@ class AccountsTest {
         assertEquals(setOf("RUY LOPEZ", "ITALIAN GAME", "SICILIAN DEFENCE"), both.openings); assertEquals(setOf(0, 4, 8), both.boards)
         assertEquals(mapOf("LYRA1" to 4, "LYRA2" to 1), both.beaten)
         assertEquals("joining twice changes nothing more", both, both.join(both, same = true))
+    }
+
+    @Test fun theChosenPictureStays() {
+        val bare = cloud.copy(saved = 9_000L); val other = cloud.copy(avatar = 3, saved = 1L)
+        assertEquals("a guest brings the picture along", 11, phone.join(bare, same = false).avatar); assertEquals("abcd+/=", phone.join(bare, same = false).photo)
+        assertEquals("the account has one already", 3, phone.join(other, same = false).avatar); assertEquals("", phone.join(other, same = false).photo)
+        assertEquals("a removed photo does not come back", "", phone.copy(photo = "", saved = 3_000L).join(phone, same = true).photo)
+        assertEquals("damaged pictures are dropped", Progress(), Progress.parse("""{"avatar":99,"photo":"<x>"}""", 0L))
+    }
+
+    @Test fun playersHaveALastingId() {
+        val ids = (1..5_000).map { PlayerCard.id("player$it") }
+        assertEquals(ids.size, ids.toSet().size); assertTrue(ids.all { it.matches(Regex("OG-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}")) })
+        assertEquals(PlayerCard.id("a"), PlayerCard.id("a")); assertEquals(PlayerCard.AVATARS, PlayerCard.names.size)
     }
 
     @Test fun spentCrownsDoNotComeBack() {

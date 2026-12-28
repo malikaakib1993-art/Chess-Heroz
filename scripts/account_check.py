@@ -116,7 +116,48 @@ check('the ranking is in order', [n for n in found if n in ('NIGHT RIDER', 'QUEE
 tap('Last week'); check('the prize for last week is paid', logged('prize 300') and bool(seen('You win 300 crowns'))); shot('7-prize'); tap('Thank you')
 tap('This week'); tap('Last week'); time.sleep(3)
 check('the prize is paid only once', 'name="crowns" value="550"' in stored() and players()[0]['crowns'] == 550, str(players()[0]['crowns']))
-start(); shot('8-home')
+
+# The profile: another name, an avatar and a photo.
+from PIL import Image, ImageDraw
+photo = Image.new('RGB', (900, 1300), (40, 90, 160)); pen = ImageDraw.Draw(photo); pen.ellipse((250, 350, 650, 850), fill=(230, 180, 140)); pen.ellipse((350, 520, 400, 570), fill=0); pen.ellipse((500, 520, 550, 570), fill=0); pen.arc((350, 600, 550, 760), 20, 160, fill=0, width=14)
+photo.save('/tmp/face.jpg'); adb('push', '/tmp/face.jpg', '/sdcard/Pictures/face.jpg')
+adb('shell', 'content', 'call', '--uri', 'content://media', '--method', 'scan_file', '--arg', '/sdcard/Pictures/face.jpg'); time.sleep(2)
+
+
+def touch(pattern, swipe=False):
+    """Presses the first thing whose description fits."""
+    for _ in range(6):
+        adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml')
+        hit = re.search(rf'content-desc="({pattern})[^"]*"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', adb('shell', 'cat', '/sdcard/ui.xml'))
+        if hit and int(hit[5]) > int(hit[3]) + 60:
+            adb('shell', 'input', 'tap', str((int(hit[2]) + int(hit[4])) // 2), str((int(hit[3]) + int(hit[5])) // 2)); time.sleep(2); return True
+        if swipe: adb('shell', 'input', 'swipe', '540', '1700', '540', '900', '400')
+        time.sleep(1.5)
+    return False
+
+
+start('ProfileActivity'); shot('8-profile-new')
+check('the player has an ID', any(re.fullmatch(r'Player ID  OG-[2-9A-Z]{4}-[2-9A-Z]{4}', n[0]) for n in nodes()))
+check('an avatar is chosen', touch('Wolf', True) and 'name="me_avatar" value="11"' in stored()); shot('9-avatars')
+adb('shell', 'input', 'swipe', '540', '700', '540', '2000', '300'); time.sleep(1)
+tap('Choose a photo'); time.sleep(4); shot('10-picker')
+if touch('Photo taken|face|Photo') or touch('face.jpg'):
+    time.sleep(1); shot('11-crop')
+    if not seen('Use photo', 6): tap('Done') if seen('Done', 3) else tap('Add')
+    tap('Use photo')
+time.sleep(4); check('a photo is chosen', 'name="me_photo"' in stored()); shot('12-profile')
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(5)
+kept = players()[0]; mine = owner('GET', f'weeks/{week}/scores/{uid}')['fields']
+check('avatar and photo are in the account', kept.get('avatar') == 11 and len(kept.get('photo', '')) > 500, str(kept)[:200])
+check('others get the avatar and no photo', mine['last']['stringValue'].endswith('.11') and sorted(mine) == ['draws', 'last', 'losses', 'name', 'points', 'updated', 'wins'], str(sorted(mine)))
+start('RankingActivity'); time.sleep(3); shot('13-ranking')
+start(); shot('14-home')
+adb('shell', 'am', 'start', '-W', '-n', f'{APP}/{CODE}.ArenaActivity', '--ez', 'play', 'true')
+for _ in range(40):
+    if 'start ' in adb('logcat', '-d', '-s', 'Arena:I'): break
+    time.sleep(1)
+time.sleep(1); shot('15-versus'); time.sleep(5); shot('16-match')
+adb('shell', 'am', 'force-stop', APP)
 
 start('ArenaActivity')
 if tap('Account: Google'):

@@ -187,7 +187,7 @@ class ArenaActivity : Activity() {
         }
         val engine = PlayerEngines.find(id)
         val own = record(if (engine == null) YOU else id)
-        return if (engine == null) Seat(Seat.Kind.PERSON, YOU, myName(), own.rating, 0xff2f6fb0.toInt(), streak = own.streak, beaten = beaten, portrait = GothicArt.PLAYER)
+        return if (engine == null) Seat(Seat.Kind.PERSON, YOU, myName(), own.rating, 0xff2f6fb0.toInt(), streak = own.streak, beaten = beaten, portrait = GothicArt.PLAYER, avatar = PlayerCard.avatar(settings), photo = PlayerCard.photo(settings))
         else Seat(Seat.Kind.ENGINE, id, engine.title, own.rating, engine.color, engine, streak = own.streak, beaten = beaten)
     }
 
@@ -198,6 +198,7 @@ class ArenaActivity : Activity() {
             val session = Account.session(context)
             put(button(if (session == null) "Sign in to save your progress" else "Account: ${session.provider}") { startActivity(Intent(context, LoginActivity::class.java)) }, 20)
         }
+        put(button("Your profile") { startActivity(Intent(context, ProfileActivity::class.java)) }, 10)
         put(button("Weekly ranking") { startActivity(Intent(context, RankingActivity::class.java)) }, 10)
         put(text("Your engines", 19f, GothicArt.GLOW, true), 20)
         if (PlayerEngines.all.isEmpty()) put(text("No engine yet. Ask any AI to write one with the ready-made prompt, paste its answer here, and send it into matches.", color = GothicArt.MUTED), 6)
@@ -436,7 +437,7 @@ class ArenaActivity : Activity() {
         val link = OnlineLink(code?.let { RoomCode.server(it) } ?: if (quick) 0 else null,
             { topic, data -> main.post { val now = SystemClock.elapsedRealtime(); val current = open; if (current != null && session === current) current.receive(topic, data, now).forEach { heard(it) } } },
             { main.post { link?.let { Log.i(MatchView.TAG, if (it.connected) "online server ${it.server}" else "offline ${it.trouble}") }; showWaiting() } })
-        open = OnlineSession(Profile(player.title, player.kind == Seat.Kind.ENGINE, player.rating), link, code, quick)
+        open = OnlineSession(Profile(player.title, player.kind == Seat.Kind.ENGINE, player.rating, player.avatar), link, code, quick)
         session = open
         this.link = link
         again = { val current = session; if (current?.match?.rematch() == true) started(); current?.sync() }
@@ -487,7 +488,7 @@ class ArenaActivity : Activity() {
         val game = open.match ?: return
         val rival = game.peer ?: return
         val mine = seat(me)
-        val other = Seat(Seat.Kind.REMOTE, "REMOTE", rival.name, rival.rating, 0xff8c1a1a.toInt())
+        val other = Seat(Seat.Kind.REMOTE, "REMOTE", rival.name, rival.rating, 0xff8c1a1a.toInt(), avatar = rival.avatar)
         if (game.iAmWhite) play(mine, other, open) else play(other, mine, open)
     }
 }

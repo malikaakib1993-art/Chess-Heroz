@@ -48,10 +48,13 @@ internal class AccountException(val code: String) : IOException(code)
 internal data class Progress(val name: String = "", val record: Record = Record(), val crowns: Int = 0, val openings: Set<String> = emptySet(),
                              val boards: Set<Int> = emptySet(), val beaten: Map<String, Int> = emptyMap(), val saved: Long = 0L,
                              /** Weeks with results in the ranking, and weeks whose prize is paid. */
-                             val weeks: Set<Int> = emptySet(), val prizes: Set<Int> = emptySet()) {
+                             val weeks: Set<Int> = emptySet(), val prizes: Set<Int> = emptySet(),
+                             /** Avatar, and the photo that only the player sees. */
+                             val avatar: Int = 0, val photo: String = "") {
     fun json(): String = JSONObject().put("name", name).put("record", record.save()).put("crowns", crowns).put("openings", JSONArray(openings.sorted()))
         .put("boards", JSONArray(boards.sorted())).put("beaten", JSONObject(beaten.toSortedMap() as Map<*, *>)).apply {
             if (weeks.isNotEmpty()) put("weeks", JSONArray(weeks.sorted())); if (prizes.isNotEmpty()) put("prizes", JSONArray(prizes.sorted()))
+            if (avatar > 0) put("avatar", avatar); if (photo.isNotEmpty()) put("photo", photo)
         }.toString()
 
     private fun games(r: Record) = r.wins + r.draws + r.losses
@@ -59,6 +62,8 @@ internal data class Progress(val name: String = "", val record: Record = Record(
     /** Joins this phone's progress with the one in the account. [same]: this phone belonged to the account already. */
     fun join(cloud: Progress, same: Boolean): Progress {
         val newer = if (same && saved > cloud.saved) this else cloud
+        // A guest keeps the picture unless the account has one.
+        val face = if (!same && cloud.avatar == 0 && cloud.photo.isEmpty()) this else newer
         return Progress(
             name = newer.name.ifEmpty { if (newer === this) cloud.name else name },
             record = if (games(record) > games(cloud.record)) record else cloud.record,
@@ -66,7 +71,7 @@ internal data class Progress(val name: String = "", val record: Record = Record(
             crowns = if (same) newer.crowns else maxOf(crowns, cloud.crowns),
             openings = openings + cloud.openings, boards = boards + cloud.boards,
             beaten = (beaten.keys + cloud.beaten.keys).associateWith { maxOf(beaten[it] ?: 0, cloud.beaten[it] ?: 0) },
-            saved = maxOf(saved, cloud.saved), weeks = weeks + cloud.weeks, prizes = prizes + cloud.prizes)
+            saved = maxOf(saved, cloud.saved), weeks = weeks + cloud.weeks, prizes = prizes + cloud.prizes, avatar = face.avatar, photo = face.photo)
     }
 
     companion object {
@@ -76,12 +81,12 @@ internal data class Progress(val name: String = "", val record: Record = Record(
             fun numbers(name: String) = list(name).mapNotNull { it.toString().toIntOrNull() }.toSet()
             val won = o.optJSONObject("beaten") ?: JSONObject()
             Progress(o.optString("name").take(14), Record.load(o.optString("record")), o.optInt("crowns").coerceIn(0, 1_000_000), list("openings").map { it.toString() }.toSet(),
-                numbers("boards"), won.keys().asSequence().associateWith { won.optInt(it).coerceAtLeast(0) }, saved, numbers("weeks"), numbers("prizes"))
+                numbers("boards"), won.keys().asSequence().associateWith { won.optInt(it).coerceAtLeast(0) }, saved, numbers("weeks"), numbers("prizes"), PlayerCard.avatar(o.optInt("avatar")), PlayerCard.photo(o.optString("photo")))
         } catch (_: JSONException) { Progress(saved = saved) }
 
         fun read(p: SharedPreferences, saved: Long) = Progress(p.getString("arena_name", "").orEmpty(), Record.load(p.getString("arena_YOU", "").orEmpty()), p.getInt("crowns", 0),
             p.getString("unlocked_openings", "").orEmpty().split("|").filter { it.isNotEmpty() }.toSet(), numbers(p, "owned_boards"),
-            p.all.filter { (key, value) -> key.startsWith(BEATEN) && value is Int }.map { (key, value) -> key.removePrefix(BEATEN) to value as Int }.toMap(), saved, numbers(p, WEEKS), numbers(p, PRIZES))
+            p.all.filter { (key, value) -> key.startsWith(BEATEN) && value is Int }.map { (key, value) -> key.removePrefix(BEATEN) to value as Int }.toMap(), saved, numbers(p, WEEKS), numbers(p, PRIZES), PlayerCard.avatar(p), PlayerCard.photo(p))
 
         private fun numbers(p: SharedPreferences, key: String) = p.getString(key, "").orEmpty().split(",").mapNotNull { it.toIntOrNull() }.toSet()
         fun remember(p: SharedPreferences, key: String, week: Int) { p.edit().putString(key, (numbers(p, key) + week).sorted().joinToString(",")).commit() }
@@ -89,7 +94,7 @@ internal data class Progress(val name: String = "", val record: Record = Record(
         /** Removes one player's progress, for the next one on this phone; settings and engines stay. */
         fun clear(p: SharedPreferences) {
             val edit = p.edit()
-            listOf("arena_name", "arena_YOU", "crowns", "unlocked_openings", "owned_boards", "board_theme", "saved_game", "saved_seats", "tournament").forEach { edit.remove(it) }
+            listOf(PlayerCard.AVATAR, PlayerCard.PHOTO, PlayerCard.SEED, "arena_name", "arena_YOU", "crowns", "unlocked_openings", "owned_boards", "board_theme", "saved_game", "saved_seats", "tournament").forEach { edit.remove(it) }
             p.all.keys.filter { it.startsWith("beaten_") || it.startsWith("rank_") }.forEach { edit.remove(it) }
             edit.apply()
         }
@@ -102,6 +107,8 @@ internal data class Progress(val name: String = "", val record: Record = Record(
     fun write(p: SharedPreferences) {
         val edit = p.edit().putString("arena_YOU", record.save()).putInt("crowns", crowns).putString("unlocked_openings", openings.joinToString("|"))
         if (name.isNotEmpty()) edit.putString("arena_name", name)
+        if (avatar > 0) edit.putInt(PlayerCard.AVATAR, avatar) else edit.remove(PlayerCard.AVATAR)
+        if (photo.isNotEmpty()) edit.putString(PlayerCard.PHOTO, photo) else edit.remove(PlayerCard.PHOTO)
         if (weeks.isNotEmpty()) edit.putString(WEEKS, weeks.sorted().joinToString(","))
         if (prizes.isNotEmpty()) edit.putString(PRIZES, prizes.sorted().joinToString(","))
         if (boards.isNotEmpty()) edit.putString("owned_boards", boards.sorted().joinToString(","))
@@ -186,7 +193,8 @@ internal class AccountServer(private val config: AccountConfig) {
     private fun row(week: Int, document: JSONObject): Ranking.Row {
         val f = document.getJSONObject("fields")
         return Ranking.Row(document.getString("name").substringAfterLast('/'), Ranking.name(f.text("name")),
-            Ranking.Results(week, f.number("points"), f.number("wins"), f.number("draws"), f.number("losses")), f.text("last"))
+            Ranking.Results(week, f.number("points"), f.number("wins"), f.number("draws"), f.number("losses")), f.text("last").substringBefore('.'),
+            PlayerCard.avatar(f.text("last").substringAfter('.', "").toIntOrNull() ?: 0))
     }
 
     private fun commit(token: String, vararg writes: JSONObject) { call("POST", "${config.store}/v1/$documents:commit", JSONObject().put("writes", JSONArray(writes.toList())).toString(), token = token) }
@@ -197,20 +205,21 @@ internal class AccountServer(private val config: AccountConfig) {
     } catch (e: AccountException) { if (e.code == "NOT_FOUND") null else throw e }
 
     /** Adds the results of the batch [id] to the player's line; a batch that is in it already is not added again. */
-    fun rank(session: Session, name: String, id: String, more: Ranking.Results) {
+    fun rank(session: Session, name: String, id: String, more: Ranking.Results, avatar: Int = 0) {
         val token = token(session)
         val old = own(more.week, session.uid, token)
         if (old?.first?.last == id) return
-        write(token, session.uid, name, id, (old?.first?.results ?: Ranking.Results(more.week)) + more, old?.second)
+        write(token, session.uid, name, "$id.$avatar", (old?.first?.results ?: Ranking.Results(more.week)) + more, old?.second)
     }
 
-    /** Shows a new name in the running week, if the player is in its ranking. */
-    fun rename(session: Session, name: String, week: Int) {
+    /** Shows a new name or avatar in the running week, if the player is in its ranking. */
+    fun rename(session: Session, name: String, week: Int, avatar: Int = 0) {
         val token = token(session)
         val (row, changed) = own(week, session.uid, token) ?: return
-        if (row.name != name) write(token, session.uid, name, row.last, row.results, changed)
+        if (row.name != name || row.avatar != avatar) write(token, session.uid, name, "${row.last}.$avatar", row.results, changed)
     }
 
+    /** [id] is the batch and, after a point, the number of the avatar. */
     private fun write(token: String, uid: String, name: String, id: String, all: Ranking.Results, changed: String?) {
         val fields = JSONObject().put("name", text(name)).put("points", number(all.points)).put("wins", number(all.wins)).put("draws", number(all.draws)).put("losses", number(all.losses)).put("last", text(id))
         commit(token, JSONObject().put("update", JSONObject().put("name", score(all.week, uid)).put("fields", fields))
@@ -356,7 +365,7 @@ internal object Account {
         repeat(2) {
             val (id, results) = Ranking.next(p, Ranking.week(AccountServer.now())) ?: return
             if (results.week !in Progress.read(p, 0L).weeks) { Progress.remember(p, Progress.WEEKS, results.week); joinIn(context, server, session, true) }
-            try { server.rank(session, Ranking.name(p.getString("arena_name", "")), id, results) } catch (e: AccountException) { Log.w(TAG, "ranking refused ${e.code}"); return }
+            try { server.rank(session, Ranking.name(p.getString("arena_name", "")), id, results, PlayerCard.avatar(p)) } catch (e: AccountException) { Log.w(TAG, "ranking refused ${e.code}"); return }
             Ranking.sent(p); Log.i(TAG, "ranked +${results.points}")
         }
     }
@@ -379,7 +388,7 @@ internal object Account {
 
     fun rename(context: Context, done: (String?) -> Unit) = run(done) {
         val session = session(context); val config = config(context)
-        if (session != null && config != null) { val server = AccountServer(config); joinIn(context, server, session, true); server.rename(session, Ranking.name(game(context).getString("arena_name", "")), Ranking.week(AccountServer.now())) }
+        if (session != null && config != null) { val server = AccountServer(config); joinIn(context, server, session, true); server.rename(session, Ranking.name(game(context).getString("arena_name", "")), Ranking.week(AccountServer.now()), PlayerCard.avatar(game(context))) }
     }
 
     fun report(context: Context, row: Ranking.Row, done: (String?) -> Unit) = run(done) {

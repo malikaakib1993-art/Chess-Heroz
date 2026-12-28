@@ -7,12 +7,10 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
-import android.text.InputFilter
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -25,6 +23,7 @@ import android.widget.Toast
 class RankingActivity : Activity() {
     private lateinit var column: LinearLayout
     private lateinit var list: LinearLayout
+    private val avatars by lazy { Avatars(resources) }
     private var last = false
     private var asked = 0
     private var shown = arrayOfNulls<Ranking.Board>(2)
@@ -83,7 +82,7 @@ class RankingActivity : Activity() {
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.put(list, 6)
         if (Account.session(this) == null) column.put(button("Sign in to take part", true) { startActivity(Intent(this, LoginActivity::class.java)) }, 18)
-        else column.put(button("Name in the ranking: ${Ranking.name(settings.getString("arena_name", ""))}") { rename() }, 18)
+        else column.put(button("Name in the ranking: ${Ranking.name(settings.getString("arena_name", ""))}") { startActivity(Intent(this, ProfileActivity::class.java)) }, 18)
         column.put(text("Points for a win: 5 against a person, 3 against the computer on Hard, 2 on Normal, 1 on Easy. A draw gives 2, 1, 1 and 0. Only matches you play yourself count, from ${Ranking.SHORTEST / 2} moves on or with mate.\n\nPrizes when the week is over: 500, 300 and 200 crowns for the first three, 100 for places 4 to 10. Open Last week to collect them.", 14f, GothicArt.MUTED), 18)
     }
 
@@ -121,7 +120,12 @@ class RankingActivity : Activity() {
         val metal = when (place) { 1 -> 0xffffc845.toInt(); 2 -> 0xffc9d2dc.toInt(); 3 -> 0xffd08a4e.toInt(); else -> GothicArt.IVORY }
         gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56); setPadding(dp(10), dp(6), dp(14), dp(6))
         background = plate(if (own) 0xff3a0d10.toInt() else 0xf0140b0b.toInt(), if (place <= 3) metal else if (own) 0xff9a6a2c.toInt() else 0xff3a2a1a.toInt())
-        addView(text(if (place > 1_000) "1000+" else "$place", if (place > 999) 13f else 20f, metal, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(46), -2))
+        addView(text(if (place > 1_000) "1000+" else "$place", if (place > 999) 13f else 20f, metal, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(40), -2))
+        addView(ImageView(context).apply {
+            val picture = avatars.picture(if (own) PlayerCard.photo(settings) else "", row.avatar)
+            if (picture != null) setImageBitmap(picture) else setImageResource(R.drawable.knight_outline)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(42), dp(42)))
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(text(row.name, 17f, serif = true)); addView(text("${row.results.wins} won, ${row.results.draws} drawn, ${row.results.losses} lost", 13f, GothicArt.MUTED))
@@ -132,19 +136,8 @@ class RankingActivity : Activity() {
     }
 
     private fun about(row: Ranking.Row) {
-        val box = AlertDialog.Builder(this).setTitle(row.name).setMessage("${row.results.points} points from ${row.results.games} matches.").setNegativeButton("Close", null)
+        val box = AlertDialog.Builder(this).setTitle(row.name).setMessage("Player ID ${PlayerCard.id(row.uid)}\n\n${row.results.points} points from ${row.results.games} matches.").setNegativeButton("Close", null)
         if (Account.session(this) != null) box.setPositiveButton("Report name") { _, _ -> Account.report(this, row) { say(it ?: "Thank you. We will look at this name.") } }
         box.show()
-    }
-
-    private fun rename() {
-        val field = EditText(this).apply { setText(settings.getString("arena_name", "")); hint = "Your name"; setSingleLine(); filters = arrayOf(InputFilter.LengthFilter(14)) }
-        val frame = FrameLayout(this).apply { setPadding(dp(22), dp(6), dp(22), 0); addView(field) }
-        AlertDialog.Builder(this).setTitle("Your name").setMessage("Everybody can see it, so please do not use your real name. Letters A to Z, numbers, spaces and hyphens.").setView(frame).setNegativeButton("Cancel", null)
-            .setPositiveButton("Save") { _, _ ->
-                settings.edit().putString("arena_name", Ranking.name(field.text.toString())).apply()
-                build(); load()
-                Account.rename(this) { problem -> if (isFinishing || isDestroyed) return@rename; if (problem != null) say(problem) else { shown = arrayOfNulls(2); load() } }
-            }.show()
     }
 }

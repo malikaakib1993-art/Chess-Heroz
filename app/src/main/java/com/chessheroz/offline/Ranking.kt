@@ -48,7 +48,7 @@ internal object Ranking {
     }
 
     /** One line of the ranking; [last] names the newest batch of results in it. */
-    data class Row(val uid: String, val name: String, val results: Results, val last: String = "")
+    data class Row(val uid: String, val name: String, val results: Results, val last: String = "", val avatar: Int = 0)
 
     /** Places of rows that are sorted by points; the same points give the same place. */
     fun places(rows: List<Row>): List<Int> = rows.map { row -> 1 + rows.count { it.results.points > row.results.points } }

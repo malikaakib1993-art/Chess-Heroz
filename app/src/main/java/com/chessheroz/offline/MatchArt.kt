@@ -19,6 +19,7 @@ internal class MatchArt(private val resources: Resources, private val art: Gothi
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val box = RectF()
+    private val avatars = Avatars(resources)
     private val path = Path()
     private fun picture(id: Int, half: Boolean = false) = BitmapFactory.decodeResource(resources, id, BitmapFactory.Options().apply { if (half) { inPreferredConfig = Bitmap.Config.RGB_565 } })
     private val hall by lazy { picture(R.drawable.bg_match, true) }
@@ -55,6 +56,7 @@ internal class MatchArt(private val resources: Resources, private val art: Gothi
     // ---------------------------------------------------------------- players
 
     private fun face(c: Canvas, player: Seat, white: Boolean, x: Float, y: Float, r: Float, time: Long) {
+        avatars.picture(player.photo, player.avatar)?.let { avatars.draw(c, it, x, y, r); return }
         if (player.portrait.isNotEmpty()) { art.guardian(c, player.portrait, x, y, r * .92f, time, false); return }
         fill(player.color); c.drawCircle(x, y, r, p)
         line(GOLD_LINE, r * .08f); c.drawCircle(x, y, r, p)

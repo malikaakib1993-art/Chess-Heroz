@@ -1,8 +1,9 @@
 package com.chessheroz.offline
 
-/** Who sits on one side of an arena match; [beaten] counts wins against this opponent, [portrait] names a painting. */
+/** Who sits on one side of an arena match; [beaten] counts wins against this opponent, [portrait] names a painting,
+ * [avatar] is the number of a chosen avatar, and [photo] the own photo, which never leaves for the rival. */
 internal class Seat(val kind: Kind, val id: String, val title: String, val rating: Int, val color: Int, val engine: PlayerEngine? = null, val level: Int = 0,
-                    val streak: Int = 0, val beaten: Int = 0, val portrait: String = "") {
+                    val streak: Int = 0, val beaten: Int = 0, val portrait: String = "", val avatar: Int = 0, val photo: String = "") {
     enum class Kind { PERSON, ENGINE, RULER, REMOTE }
 }
 

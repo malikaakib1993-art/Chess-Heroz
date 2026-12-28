@@ -67,7 +67,9 @@ class RankingTest {
         refused("a strange name") { server.rank(c, "<B>", "y", results(5, 1)) }
         refused("somebody else's line") { server.rank(Session(b.uid, c.refresh, "Google", ""), "BEN", "z", results(5, 1)) }
 
-        server.rename(a, "ANNABEL", week); assertEquals("ANNABEL", server.board(a, week).mine!!.name)
+        server.rename(a, "ANNABEL", week, 12); assertEquals("ANNABEL", server.board(a, week).mine!!.name); assertEquals(12, server.board(null, week).rows.first { it.uid == a.uid }.avatar)
+        server.rank(a, "ANNABEL", "one", results(7, 1, 1), 12); assertEquals("a new avatar does not make a batch count again", 7, server.board(a, week).mine!!.results.points)
+        val real = person("r"); server.rank(real, "REAL", java.util.UUID.randomUUID().toString(), results(5, 1), 12); server.delete(real, setOf(week))
         server.report(c, board.rows.first { it.uid == b.uid }); server.report(c, board.rows.first { it.uid == b.uid })
 
         // More players than the list shows: the own place is counted.

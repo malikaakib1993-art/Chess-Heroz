@@ -79,6 +79,7 @@ private class ChessView : View(AppContextHolder.context) {
     private val fx = Effects()
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val history = mutableListOf<Position>()
+    private val avatars = Avatars(resources)
     private val preferences = context.getSharedPreferences("chess_heroz_preferences", android.content.Context.MODE_PRIVATE)
     private lateinit var speech: TextToSpeech
     private var speechReady = false
@@ -1071,6 +1072,7 @@ private class ChessView : View(AppContextHolder.context) {
                     when (name) {
                         "PLAY NOW" -> context.startActivity(Intent(context, ArenaActivity::class.java).putExtra(ArenaActivity.PLAY, true))
                         "ENGINE ARENA" -> context.startActivity(Intent(context, ArenaActivity::class.java))
+                        "PROFILE" -> context.startActivity(Intent(context, ProfileActivity::class.java))
                         "RANKING" -> context.startActivity(Intent(context, RankingActivity::class.java))
                         "CONTINUE" -> { screen = "BOARD"; clock.setSpeed(if (watching) watchSpeed else 1, SystemClock.uptimeMillis()); scheduleAiTurn() }
                         "PRACTICE" -> screen = "PRACTICE"
@@ -1299,6 +1301,13 @@ private class ChessView : View(AppContextHolder.context) {
                 c.drawCircle(w / 2f, stage - w * .06f, w * .34f, bg)
                 bg.shader = null
                 art.kingPiece(c, w / 2f, stage + h * .012f, w * .20f)
+
+                val chip = RectF(w * .28f, h * .150f - w * .052f, w * .72f, h * .150f + w * .052f)
+                rects["PROFILE"] = chip
+                art.panel(c, chip, w, active = isPressed(chip))
+                val face = avatars.picture(PlayerCard.photo(preferences), PlayerCard.avatar(preferences))
+                if (face != null) avatars.draw(c, face, chip.left + w * .055f, chip.centerY(), w * .042f) else art.guardian(c, GothicArt.PLAYER, chip.left + w * .055f, chip.centerY(), w * .038f, now, false)
+                art.label(c, preferences.getString("arena_name", "").orEmpty().ifEmpty { "YOUR PROFILE" }, chip.left + w * .115f, chip.centerY() + w * .011f, w * .032f, GothicArt.IVORY, w * .30f, bold = true, left = true)
 
                 val resumable = canContinue()
                 val play = RectF(w * .10f, h * .590f, w * .90f, h * (if (resumable) .675f else .690f))

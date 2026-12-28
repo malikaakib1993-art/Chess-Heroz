@@ -2,7 +2,7 @@ package com.chessheroz.offline
 
 import kotlin.random.Random
 
-internal class Profile(val name: String, val engine: Boolean, val rating: Int)
+internal class Profile(val name: String, val engine: Boolean, val rating: Int, val avatar: Int = 0)
 
 /**
  * One online match between two phones. Each phone repeats its whole state every second or two, so
@@ -47,7 +47,7 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
     val rivalOfferedDraw get() = peerOfferedAt >= 0 && moves.size - peerOfferedAt in 0..1
 
     fun line(myClockMs: Long): String = listOf(VERSION, id, peerId, if (host) "H" else "G", game, if (hostWhite) 1 else 0,
-        me.name, if (me.engine) "E" else if (helped) "S" else "P", me.rating, moves.joinToString(" "), myClockMs, end, offeredAt, wanted).joinToString("|")
+        me.name, if (me.engine) "E" else if (helped) "S" else "P", me.rating, moves.joinToString(" "), myClockMs, end, offeredAt, wanted, me.avatar).joinToString("|")
 
     /** Adds a move of this phone; false if it is not this phone's turn or the move is not legal. */
     fun play(move: String): Boolean = myTurn && add(move)
@@ -94,7 +94,8 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
     /** Takes a line from the other phone and tells what it changed. Damaged or foreign lines are ignored. */
     fun receive(line: String): List<Event> {
         val f = line.split("|")
-        if (f.size != 14 || f[0] != VERSION || f[1] == id || !f[1].matches(Regex("[0-9a-f]{8}"))) return emptyList()
+        // The avatar came later, so a line may end before it.
+        if (f.size !in 14..15 || f[0] != VERSION || f[1] == id || !f[1].matches(Regex("[0-9a-f]{8}"))) return emptyList()
         if (f[3] !in setOf("H", "G") || (f[3] == "H") == host || f[5] !in setOf("0", "1") || f[7] !in setOf("E", "P", "S")) return emptyList()
         if (peerId.isNotEmpty() && f[1] != peerId) return emptyList()
         if (f[2].isNotEmpty() && f[2] != id) return listOf(Event(Kind.FULL))
@@ -116,7 +117,7 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
         val events = ArrayList<Event>()
         val cleanName = PlayerEngines.cleanTitle(f[6])
         if (cleanName.isEmpty()) return emptyList()
-        val profile = Profile(cleanName, f[7] == "E", (f[8].toIntOrNull() ?: return emptyList()).coerceIn(100, 4000))
+        val profile = Profile(cleanName, f[7] == "E", (f[8].toIntOrNull() ?: return emptyList()).coerceIn(100, 4000), PlayerCard.avatar(f.getOrNull(14)?.toIntOrNull() ?: 0))
         if (peer == null) { peerId = f[1]; events.add(Event(Kind.JOINED)) }
         peer = profile
         if (!host && theirGame == game + 1) { start(f[5] == "1"); events.add(Event(Kind.STARTED)) }
