@@ -346,7 +346,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
 
     // ---------------------------------------------------------------- guardians
 
-    private fun figureImage(name: String) = when (Engines.find(name)?.look ?: name) { KING -> R.drawable.char_orion; PLAYER -> R.drawable.char_you; else -> R.drawable.char_lyra }
+    private fun figureImage(name: String) = when (name) { KING -> R.drawable.char_orion; PLAYER -> R.drawable.char_you; else -> R.drawable.char_lyra }
 
     /** Height of a figure drawn [width] wide. */
     fun figureHeight(width: Float) = width * 1192f / 900f
@@ -406,24 +406,8 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
 
     private val portraits = HashMap<String, Bitmap>()
 
-    /** An engine's sign: its own piece on its own colour. The projects' logos are not used. */
-    private fun emblem(engine: EngineInfo): Bitmap = Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888).also { bitmap ->
-        val canvas = Canvas(bitmap)
-        p.style = Paint.Style.FILL
-        p.alpha = 255; p.shader = RadialGradient(180f, 130f, 230f, intArrayOf(engine.color, engine.color, 0xff0d0607.toInt()), floatArrayOf(0f, .30f, 1f), Shader.TileMode.CLAMP)
-        canvas.drawCircle(180f, 180f, 176f, p)
-        p.shader = null
-        p.color = withAlpha(IVORY, .10f)
-        for (i in 0 until 12) {
-            val a = i * .5236f; val b = a + .20f
-            canvas.drawPath(Path().apply { moveTo(180f, 180f); lineTo(180f + cos(a) * 176f, 180f + sin(a) * 176f); lineTo(180f + cos(b) * 176f, 180f + sin(b) * 176f); close() }, p)
-        }
-        renderPiece(canvas, 180f, 176f, 122f, engine.piece.uppercaseChar())
-        portraits[engine.id] = bitmap
-    }
-
     /** Round head-and-shoulders crop, prepared once and scaled as needed. */
-    private fun portrait(name: String): Bitmap? = portraits[name] ?: Engines.find(name)?.let { emblem(it) } ?: painting(figureImage(name))?.let { image ->
+    private fun portrait(name: String): Bitmap? = portraits[name] ?: painting(figureImage(name))?.let { image ->
         Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888).also { bitmap ->
             val canvas = Canvas(bitmap)
             canvas.clipPath(Path().apply { addCircle(180f, 180f, 176f, Path.Direction.CW) })
