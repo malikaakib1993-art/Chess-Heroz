@@ -13,6 +13,10 @@
         </activity>
         <activity android:name=".ArenaActivity" android:screenOrientation="portrait" android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".ProfileActivity" android:screenOrientation="portrait" android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".RankingActivity" android:screenOrientation="portrait" android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"/>
         <activity android:name=".LoginActivity" android:screenOrientation="portrait" android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"/>
         <!-- Facebook starts only when its button is pressed, and reports nothing about the player's behaviour. -->

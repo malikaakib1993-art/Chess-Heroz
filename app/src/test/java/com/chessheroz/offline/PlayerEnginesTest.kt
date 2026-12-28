@@ -114,4 +114,9 @@ class PlayerEnginesTest {
         assertTrue(ChessRules.legal(positions[2]).any { it.promotion != ' ' })
         assertTrue(ChessRules.legal(positions[3]).any { val after = ChessRules.apply(positions[3], it); ChessRules.inCheck(after) && ChessRules.legal(after).isEmpty() })
     }
+
+    @Test fun firstMovesAreQuick() {
+        assertEquals(700L, PlayerEngines.moveTime(600_000L, 0)); assertEquals(1_500L, PlayerEngines.moveTime(600_000L, 8))
+        assertEquals(5_000L, PlayerEngines.moveTime(600_000L, 30)); assertEquals("little time stays little", 50L, PlayerEngines.moveTime(2_000L, 0))
+    }
 }

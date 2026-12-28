@@ -9,5 +9,45 @@ service cloud.firestore {
         && request.resource.data.data is string && request.resource.data.data.size() < 60000
         && request.resource.data.saved is int;
     }
+
+    // Weekly ranking. A week is named after its Monday, counted in days since 1970 (UTC).
+    match /weeks/{week}/scores/{uid} {
+      function begins() { return int(week) * 86400000; }
+      function now() { return request.time.toMillis(); }
+      function games(d) { return d.wins + d.draws + d.losses; }
+      function whole(d) {
+        return d.keys().hasOnly(['name', 'points', 'wins', 'draws', 'losses', 'last', 'updated'])
+          && d.name is string && d.name.matches('^[A-Z0-9 -]{1,14}$')
+          && d.last is string && d.last.size() < 40
+          && d.points is int && d.wins is int && d.draws is int && d.losses is int
+          && d.wins >= 0 && d.draws >= 0 && d.losses >= 0
+          && d.points >= 0 && d.points <= 5 * d.wins + 2 * d.draws && games(d) <= 1000
+          && d.updated == request.time;
+      }
+      // Results only grow, by no more than one match in 20 seconds.
+      function grows(d, old) {
+        return d.wins >= old.wins && d.draws >= old.draws && d.losses >= old.losses && d.points >= old.points
+          && d.points - old.points <= 5 * (d.wins - old.wins) + 2 * (d.draws - old.draws)
+          && (games(d) - games(old)) * 20000 <= now() - old.updated.toMillis();
+      }
+      function mine() { return request.auth != null && request.auth.uid == uid; }
+      function open() { return week.matches('^[0-9]{5}$') && int(week) % 7 == 4 && now() >= begins() && now() < begins() + 604800000; }
+
+      allow get: if true;
+      // The best fifty are for everybody; counting the own place needs an account.
+      allow list: if request.query.limit <= 50 || (request.auth != null && request.query.limit <= 1000);
+      allow create: if mine() && open() && whole(request.resource.data)
+        && games(request.resource.data) <= 100 && games(request.resource.data) * 20000 <= now() - begins();
+      allow update: if mine() && open() && whole(request.resource.data) && grows(request.resource.data, resource.data);
+      allow delete: if mine();
+    }
+
+    // Reports about offensive names, for the owner to read in the Firebase console.
+    match /reports/{id} {
+      allow create: if request.auth != null && id.matches('^' + request.auth.uid + '_[A-Za-z0-9]{1,128}$')
+        && request.resource.data.keys().hasOnly(['name', 'week'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 14
+        && request.resource.data.week is int;
+    }
   }
 }

@@ -23,6 +23,7 @@ Open a room, share the six-character code, play.
 
 ALSO IN THE GAME
 - Openings to discover, each with a reward
+- Weekly ranking with prizes in crowns
 - Tournaments
 - Practice with undo and hints
 - Boards to collect
@@ -34,5 +35,8 @@ Sign in with Google or Facebook to keep your progress, or play as a guest. No ad
 - Category: Game, Board. No ads. No purchases.
 - Account: name and e-mail address (from Google or Facebook) and game progress are collected for account management, encrypted on the way, deletable in the game and on the web.
 - Data safety, matches: the name the player types and the moves are sent to the rival during online matches, encrypted on the way, not kept by us, optional. Name counts as "Personal info, Name" if a real one is typed; choose "collected: no, shared: yes, user-initiated" only after reading Google's current definitions.
+- Data safety, photos: optional; collected for app functionality if the player has an account, not shared with other players, deletable.
+- Data safety, ranking: name in the game and match results of signed-in players are public in the game; deletable with the account.
+- User content: names are visible to others. The ranking has "Report name"; reports are in Firestore, collection `reports`.
 - Content rating: players see each other's names online, so answer "users can interact: yes".
 - Privacy policy: the public address of `web/privacy.html`.
