@@ -30,10 +30,19 @@ def memory():
 
 def view():
     """Place of the game's view on the screen, without needing the screen to stand still."""
-    text = adb('shell', 'dumpsys', 'activity', 'top')
-    boxes = [tuple(map(int, m)) for m in re.findall(r'ChessView\{\S+ \S+ \S+ (\d+),(\d+)-(\d+),(\d+)', text)]
-    if not boxes: sys.exit('FAILED: the game view is not on the screen')
-    return boxes[-1]
+    lines = adb('shell', 'dumpsys', 'activity', 'top').splitlines()
+    box = re.compile(r'^(\s*)\S+\{\S+ \S+ \S+ (-?\d+),(-?\d+)-(-?\d+),(-?\d+)')
+    at = [i for i, line in enumerate(lines) if '.ChessView{' in line and box.match(line)]
+    if not at: sys.exit('FAILED: the game view is not on the screen')
+    indent, x0, y0, x1, y1 = (lambda m: (len(m[1]), *map(int, m.groups()[1:])))(box.match(lines[at[-1]]))
+    # Android prints places relative to the parent, so add those of all parents.
+    for line in reversed(lines[:at[-1]]):
+        m = box.match(line)
+        if m and len(m[1]) < indent:
+            indent = len(m[1]); dx, dy = int(m[2]), int(m[3])
+            x0 += dx; x1 += dx; y0 += dy; y1 += dy
+    print(f'Game view: {x0},{y0} to {x1},{y1}')
+    return x0, y0, x1, y1
 
 def tap(x, y): adb('shell', 'input', 'tap', str(round(x)), str(round(y)))
 
