@@ -81,7 +81,7 @@ internal object PlayerEngines {
     /** AI answers often wrap the code in Markdown fences or talk around it. */
     fun cleanCode(text: String): String {
         val plain = text.replace("\r\n", "\n").trim().removePrefix("\uFEFF")
-        val fenced = Regex("```[A-Za-z]*\\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(plain).map { it.groupValues[1] }.toList()
+        val fenced = Regex("```[A-Za-z0-9_-]*[ \\t]*\\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(plain).map { it.groupValues[1] }.toList()
         val code = fenced.firstOrNull { "chooseMove" in it } ?: plain
         return code.replace(Regex("(?m)^\\s*export\\s+(default\\s+)?(?=(async\\s+)?function|const|let|var|class)"), "").trim()
     }
