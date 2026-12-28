@@ -28,6 +28,10 @@ class EffectsTest {
         assertEquals(0, fx.particleCount)
     }
 
+    @Test fun particleBudgetIsExplicitAndStable() {
+        assertEquals(260, Effects().capacity)
+    }
+
     @Test fun burstNeverExceedsParticleBudget() {
         val fx = Effects()
         fx.burst(10f, 10f, 20f, gold, 10_000, Effects.Kind.SHARD)
