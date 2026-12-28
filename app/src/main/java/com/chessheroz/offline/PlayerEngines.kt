@@ -10,6 +10,10 @@ internal object PlayerEngines {
     const val MAX_ENGINES = 9
     const val MAX_CODE = 100_000
 
+    /** Games before the test questions: start, middle game, a pawn that can promote, and a mate in one. */
+    val tests: List<List<String>> = listOf("", "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5", "d2d4 c7c5 d4c5 b7b5 c5b6 d8c7 b6a7 g8f6", "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6")
+        .map { if (it.isEmpty()) emptyList() else it.split(" ") }
+
     @Volatile var all: List<PlayerEngine> = emptyList()
 
     private val colors = intArrayOf(0xff1f7a4d.toInt(), 0xffc8321e.toInt(), 0xff2f6fb0.toInt(), 0xffb88a2a.toInt(), 0xff5a4fc0.toInt(), 0xffa03a7a.toInt(), 0xff8c1a1a.toInt(), 0xff1f8f97.toInt(), 0xff4f8f2a.toInt())
@@ -90,8 +94,8 @@ internal object PlayerEngines {
             "white:${position.white},moveTimeMs:$moveMs,timeLeftMs:$leftMs,opponentTimeMs:$otherMs}"
     }
 
-    /** Share of the clock for one move: about a fortieth, at most eight seconds. */
-    fun moveTime(leftMs: Long): Long = (leftMs / 40).coerceIn(30L, 8_000L)
+    /** Share of the clock for one move: about a fortieth, at most five seconds. */
+    fun moveTime(leftMs: Long): Long = (leftMs / 40).coerceIn(30L, 5_000L)
 
     fun fen(p: Position): String {
         val rows = (0..7).joinToString("/") { r ->

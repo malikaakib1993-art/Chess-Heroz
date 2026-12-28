@@ -41,6 +41,7 @@ internal class MatchView(
     private val sprites = PieceSprites(resources)
     private val effects = Effects()
     private val frame = BitmapFactory.decodeResource(resources, R.drawable.banner_frame)
+    private val hall = BitmapFactory.decodeResource(resources, R.drawable.bg_match, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 })
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -340,8 +341,11 @@ internal class MatchView(
         checkClock(time)
         buttons.clear()
         c.drawColor(GothicArt.INK)
+        val zoom = maxOf(w / hall.width, h / hall.height)
+        paint.alpha = 255
+        c.drawBitmap(hall, null, RectF(w / 2f - hall.width * zoom / 2f, 0f, w / 2f + hall.width * zoom / 2f, hall.height * zoom), paint)
         val unit = min(w, h * .56f)
-        val side = min(w * .97f, h * .60f)
+        val side = min(w * .95f, h * .60f)
         val bar = unit * .15f
         val top = (h - side - bar * 2 - unit * .30f) * .45f + bar + unit * .03f
         area.set((w - side) / 2f, top, (w + side) / 2f, top + side)

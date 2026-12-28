@@ -1,5 +1,5 @@
 """Runs inside the "Arena" workflow: engines and an online match on the emulator, driven by touch."""
-import os, re, subprocess, sys, time
+import os, pathlib, re, subprocess, sys, time
 
 APP = 'com.chessheroz.offline'
 ROOM = '/tmp/room.txt'
@@ -13,6 +13,7 @@ function chooseMove(game) {
 }
 '''
 failed = []
+errors = ''
 
 
 def adb(*args, **kw):
@@ -67,12 +68,17 @@ def tap(label, index=0):
     check(f'"{label}" is on the screen', False); shot('missing'); return False
 
 
+def collect():
+    global errors
+    errors += adb('logcat', '-d', '-s', 'AndroidRuntime:E', 'ActivityManager:E', 'chromium:E')
+
+
 def start(white='E0', black='LYRA1', me='E0'):
     adb('shell', 'am', 'force-stop', APP)
     put('shared_prefs/chess_heroz_preferences.xml', f'''<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map><string name="arena_white">{white}</string><string name="arena_black">{black}</string><string name="arena_me">{me}</string><string name="arena_name">AAKIB</string></map>
 ''')
-    adb('logcat', '-c')
+    collect(); adb('logcat', '-c')
     print(adb('shell', 'am', 'start', '-W', '-n', f'{APP}/.ArenaActivity').strip().splitlines()[-2:]); time.sleep(4)
 
 
@@ -92,10 +98,9 @@ for index, (name, wanted) in enumerate((('example engine', 'Works'), ('endless l
 
 start('E0', 'LYRA1')
 if tap('Start match'):
-    time.sleep(1); shot('versus')
+    shot('versus')
     first = wait(r'move (4) ', 90); shot('match')
     check('engine plays LYRA', bool(first))
-    w = 1080
     moves = wait(r'move (1[4-9]|2\d) ', 150); shot('match-later')
     check('the match goes on', bool(moves), f'half-move {moves}')
 
@@ -105,8 +110,10 @@ if tap('Start match'):
     check('an engine that hangs loses', found == 'FAILED winner EXAMPLE', str(found))
 
 if os.path.exists(ROOM): os.remove(ROOM)
-partner = subprocess.Popen(['gradle', 'testDebugUnitTest', '--tests', '*OnlinePartnerTest', '--rerun', '-i'], env={**os.environ, 'ARENA_ROOM': ROOM}, stdout=open('shots/partner.txt', 'w'), stderr=subprocess.STDOUT)
-end = time.time() + 240
+jars = [str(next(pathlib.Path.home().glob(f'.gradle/caches/**/{name}'))) for name in ('junit-4.13.2.jar', 'hamcrest-core-1.3.jar', 'kotlin-stdlib-[12].*[0-9].jar')]
+path = ':'.join(['app/build/tmp/kotlin-classes/debug', 'app/build/tmp/kotlin-classes/debugUnitTest', *jars])
+partner = subprocess.Popen(['java', '-cp', path, 'org.junit.runner.JUnitCore', f'{APP}.OnlinePartnerTest'], env={**os.environ, 'ARENA_ROOM': ROOM}, stdout=open('shots/partner.txt', 'w'), stderr=subprocess.STDOUT)
+end = time.time() + 60
 while not os.path.exists(ROOM) and time.time() < end and partner.poll() is None: time.sleep(1)
 if not os.path.exists(ROOM): check('partner opened a room on a real server', False)
 else:
@@ -122,7 +129,7 @@ try: partner.wait(60)
 except subprocess.TimeoutExpired: partner.kill()
 check('partner finished without an error', partner.returncode == 0, f'exit {partner.returncode}')
 
-errors = adb('logcat', '-d', '-s', 'AndroidRuntime:E', 'ActivityManager:E', 'chromium:E')
+collect()
 open('shots/errors.txt', 'w').write(errors); open('shots/arena.txt', 'w').write(log())
 check('no crash', not re.search(r'FATAL|ANR in', errors))
 sys.exit(1 if failed else 0)

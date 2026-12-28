@@ -40,12 +40,19 @@ class PlayerEnginesTest {
         assertEquals("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", PlayerEngines.fen(p))
         for (name in listOf("e2e4", "e7e5", "e1e2")) p = ChessRules.apply(p, ChessRules.legal(p).first { ChessRules.uci(it) == name })
         assertEquals("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPPKPPP/RNBQ1BNR b kq - 1 2", PlayerEngines.fen(p))
-        assertTrue("moveTimeMs:8000" in PlayerEngines.question(p, listOf("e2e4"), PlayerEngines.moveTime(600_000), 600_000, 5))
+        assertTrue("moveTimeMs:5000" in PlayerEngines.question(p, listOf("e2e4"), PlayerEngines.moveTime(600_000), 600_000, 5))
     }
 
     @Test fun ratingsFollowElo() {
         assertEquals(Record(1516, 1, 1), Record().after(1.0, 1500)); assertEquals(1484, Record().after(0.0, 1500).rating)
         assertEquals(1500, Record().after(.5, 1500).rating); assertEquals(0, Record(streak = 4).after(.5, 1500).streak)
         assertEquals(Record(1600, 2, 5, 1, 3), Record.load("1600,2,5,1,3")); assertEquals(Record(), Record.load("x")); assertEquals(Record(), Record.load("9,-1,0,0,0"))
+    }
+
+    @Test fun testQuestionsAreRealPositions() {
+        val positions = PlayerEngines.tests.map { game -> game.fold(ChessRules.initial()) { p, name ->
+            ChessRules.apply(p, ChessRules.legal(p).firstOrNull { ChessRules.uci(it) == name } ?: throw AssertionError("$name in $game")) } }
+        assertTrue(ChessRules.legal(positions[2]).any { it.promotion != ' ' })
+        assertTrue(ChessRules.legal(positions[3]).any { val after = ChessRules.apply(positions[3], it); ChessRules.inCheck(after) && ChessRules.legal(after).isEmpty() })
     }
 }

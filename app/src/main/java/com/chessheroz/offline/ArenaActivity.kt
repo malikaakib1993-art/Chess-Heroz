@@ -289,7 +289,7 @@ class ArenaActivity : Activity() {
         PlayerEngines.problem(code)?.let { show(it, false); return }
         val run = ++tests
         val engine = PlayerEngine("TEST", "TEST", code, 0)
-        val games = listOf("", "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5", "d2d4 c7c5 d4c5 b7b5 c5b6 d8a5 c1d2 a5d8 b6a7 b8c6", "e2e4 e7e5 d1h5 b8c6 f1c4 g8f6").map { if (it.isEmpty()) emptyList() else it.split(" ") }
+        val games = PlayerEngines.tests
         var slow = 0L; var mate = false
         js.stopAll()
         fun step(index: Int) {
