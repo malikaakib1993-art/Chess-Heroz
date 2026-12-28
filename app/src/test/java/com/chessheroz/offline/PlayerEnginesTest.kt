@@ -66,6 +66,13 @@ class PlayerEnginesTest {
         assertNotNull(PlayerEngines.problem("")); assertNotNull(PlayerEngines.problem("var a = 1")); assertNull(PlayerEngines.problem("const chooseMove = g => 1"))
     }
 
+    @Test fun codeImportChoosesTheFenceContainingChooseMove() {
+        val answer = "Explanation\\n```text\\nnot code\\n```\\n```javascript title=bot\\nexport default function chooseMove(g) { return g.legalMoves[0]; }\\n```"
+        assertEquals("function chooseMove(g) { return g.legalMoves[0]; }", PlayerEngines.cleanCode(answer))
+        assertEquals("function chooseMove(g){}",
+            PlayerEngines.cleanCode("\\uFEFF```js\\nexport function chooseMove(g){}\\n```"))
+    }
+
     @Test fun textSurvivesTheWayIntoThePage() {
         assertEquals("\"a\\\"b\\\\c\\n\\u003c/script\\u003e\\u2028\"", PlayerEngines.quote("a\"b\\c\n</script>\u2028"))
     }
