@@ -103,162 +103,186 @@ internal class ChessEngine {
     companion object {
         /** Upper bound on thinking time per move for Easy, Normal and Hard. */
         fun timeLimitFor(difficulty: Int): Long = when (difficulty) { 0 -> 1_000L; 1 -> 2_500L; else -> 5_000L }
+
+        /** Easy and Normal look a fixed number of moves ahead; Hard goes as deep as its time allows. */
+        fun depthFor(difficulty: Int): Int = when (difficulty) { 0 -> 2; 1 -> 3; else -> 40 }
+
+        private const val INFINITE = 1_000_000
+        private const val MATE = 100_000
+        private const val MAX_PLY = 96
+        private const val TABLE = 1 shl 17
+        private const val EXACT = 0
+        private const val LOWER = 1
+        private const val UPPER = 2
+        /** At least this many of the longest moves lists fit; no chess position has more than 218 moves. */
+        private const val MAX_MOVES = 256
     }
 
     private class SearchStopped : RuntimeException(null, null, false, false)
 
     @Volatile private var cancelled = false
     private var deadline = Long.MAX_VALUE
+    private lateinit var board: SearchBoard
+
+    /** Positions looked at in the last search, for measurements. */
+    var nodes = 0L
+        private set
+    /** Depth completed in the last search, for measurements. */
+    var completedDepth = 0
+        private set
+
+    private val moveLists = Array(MAX_PLY + 2) { IntArray(MAX_MOVES) }
+    private val scoreLists = Array(MAX_PLY + 2) { IntArray(MAX_MOVES) }
+    private val killers = Array(MAX_PLY + 2) { IntArray(2) }
+    private val history = IntArray(2 * 64 * 64)
+    // Transposition table: the full key, and depth, bound, move and score packed into one number.
+    private val tableKeys = LongArray(TABLE)
+    private val tableData = LongArray(TABLE)
+    private val evalKeys = LongArray(TABLE)
+    private val evalScores = IntArray(TABLE)
 
     fun cancel() { cancelled = true }
 
-    private fun checkStopped() {
-        if (cancelled || System.nanoTime() - deadline >= 0) throw SearchStopped()
+    private fun checkStopped() { if (cancelled || System.nanoTime() - deadline >= 0) throw SearchStopped() }
+
+    private fun evaluate(): Int {
+        val key = board.key
+        val slot = (key and (TABLE - 1).toLong()).toInt()
+        if (evalKeys[slot] != key) { evalKeys[slot] = key; evalScores[slot] = ChessEvaluation.whiteScore(board.squares) }
+        return if (board.white) evalScores[slot] else -evalScores[slot]
     }
 
-    private fun legal(s: Position) = ChessRules.legal(s)
-    private fun apply(s: Position, m: Move) = ChessRules.apply(s, m)
-    private fun inCheck(s: Position) = ChessRules.inCheck(s)
-    private fun insufficientMaterial(s: Position) = ChessRules.insufficientMaterial(s)
-    private fun searchCacheKey(s: Position) = ChessRules.searchCacheKey(s)
-
-    private fun pieceValue(piece: Char): Int = when (piece.lowercaseChar()) {
-        'p' -> 100
-        'n' -> 320
-        'b' -> 335
-        'r' -> 500
-        'q' -> 900
-        'k' -> 20000
-        else -> 0
+    private fun store(depth: Int, bound: Int, move: Int, score: Int, ply: Int) {
+        val slot = (board.key and (TABLE - 1).toLong()).toInt()
+        // Mate scores are kept relative to the position, not to the start of the search.
+        val fixed = if (score > MATE - MAX_PLY) score + ply else if (score < -MATE + MAX_PLY) score - ply else score
+        tableKeys[slot] = board.key
+        tableData[slot] = (fixed + INFINITE).toLong() or (move.toLong() shl 24) or (bound.toLong() shl 40) or (depth.toLong() shl 44)
     }
 
-    private val killerMoves = Array(128) { arrayOfNulls<Move>(2) }
-    private val historyScores = IntArray(2 * 64 * 64)
-
-    private fun scoreMove(s: Position, m: Move, ply: Int = 0): Int {
-        val moving = s.board[m.from]
-        val target = if (moving.lowercaseChar() == 'p' && m.to == s.ep && s.board[m.to] == ' ') 'p' else s.board[m.to]
-        val captureScore = if (target == ' ') 0 else {
-            val afterCapture = apply(s, m)
-            val defended = ChessRules.attacked(afterCapture, m.to, if (s.white) -1 else 1)
-            ChessMoveOrdering.capturePriority(target, moving, defended)
+    /** Rates the moves for searching the most promising first. */
+    private fun rate(count: Int, ply: Int, first: Int) {
+        val moves = moveLists[ply]; val scores = scoreLists[ply]; val squares = board.squares
+        val side = if (board.white) 0 else 4096
+        for (i in 0 until count) {
+            val move = moves[i]
+            val from = SearchBoard.origin(move); val to = SearchBoard.target(move)
+            val mover = squares[from]
+            val victim = if (squares[to] == ' ' && to == board.ep && (mover == 'P' || mover == 'p')) 'p' else squares[to]
+            scores[i] = when {
+                move == first -> Int.MAX_VALUE
+                victim != ' ' -> 1_000_000 + ChessMoveOrdering.capturePriority(victim, mover, board.attacked(to, !board.white)) + SearchBoard.promotion(move).let { if (it == 1) 9_000 else 0 }
+                move >= 4096 -> if (SearchBoard.promotion(move) == 1) 1_009_000 else -1
+                move == killers[ply][0] -> 900_001
+                move == killers[ply][1] -> 900_000
+                else -> history[side + from * 64 + to]
+            }
         }
-        val promotionScore = if (m.promotion != ' ') 8000 + pieceValue(m.promotion) else 0
-        val givesCheck = inCheck(apply(s, m))
-        val quiet = target == ' ' && m.promotion == ' '
-        val sideIndex = if (s.white) 0 else 1
-        val killerBonus = if (quiet && ply in killerMoves.indices) when (m) {
-            killerMoves[ply][0] -> 7_000
-            killerMoves[ply][1] -> 6_000
-            else -> 0
-        } else 0
-        val historyIndex = sideIndex * 4096 + m.from * 64 + m.to
-        val historyBonus = if (quiet) historyScores[historyIndex] else 0
-        return captureScore + promotionScore + killerBonus + historyBonus + if (givesCheck) 500 else 0
     }
 
-    private fun evaluate(s: Position): Int {
-        val whiteScore = ChessEvaluation.whiteScore(s.board)
-        return if (s.white) whiteScore else -whiteScore
+    /** Brings the best remaining move to place [i]; most nodes only need the first few. */
+    private fun pick(i: Int, count: Int, ply: Int): Int {
+        val moves = moveLists[ply]; val scores = scoreLists[ply]
+        var best = i
+        for (j in i + 1 until count) if (scores[j] > scores[best]) best = j
+        val move = moves[best]; val score = scores[best]
+        moves[best] = moves[i]; scores[best] = scores[i]
+        moves[i] = move; scores[i] = score
+        return move
     }
 
-    private fun quiescence(s: Position, alphaStart: Int, beta: Int, remaining: Int): Int {
-        checkStopped()
-        val checked = inCheck(s)
-        // Detect mate and stalemate even at the quiescence horizon.
-        val moves = legal(s)
-        if (moves.isEmpty()) return if (checked) -100000 else 0
-        if (ChessDrawRules.isAutomaticDraw(s.half, insufficientMaterial(s))) return 0
-        if (remaining <= 0 && !checked) return evaluate(s)
-        // Extend forced check evasions a little beyond the normal horizon.
-        // At the hard cap, evaluate after one legal evasion to prevent runaway checks.
-        if (remaining <= -3) return if (checked) moves.maxOf { -evaluate(apply(s, it)) } else evaluate(s)
+    private fun dead() = board.half >= 150 || ChessDrawRules.insufficientMaterial(board.squares)
+
+    /** Follows captures, promotions and check evasions until the position is quiet. */
+    private fun quiet(alphaStart: Int, beta: Int, ply: Int, left: Int): Int {
+        if (++nodes and 1023 == 0L) checkStopped()
+        val check = board.inCheck()
+        if (ply >= MAX_PLY || left <= -4) return evaluate()
         var alpha = alphaStart
-        if (!checked) {
-            val standPat = evaluate(s)
-            if (standPat >= beta) return beta
-            if (standPat > alpha) alpha = standPat
+        var best = -MATE + ply
+        if (!check) {
+            best = evaluate()
+            if (best >= beta || left <= 0) return best
+            if (best > alpha) alpha = best
         }
-        val tactical = if (checked) moves else moves.filter {
-            s.board[it.to] != ' ' || (s.board[it.from].lowercaseChar() == 'p' && it.to == s.ep) || it.promotion != ' '
-        }
-        if (tactical.isEmpty()) return alpha
-        var best = if (checked) -1_000_000 else alpha
-        for (move in tactical.sortedByDescending { scoreMove(s, it) }) {
-            val value = -quiescence(apply(s, move), -beta, -alpha, remaining - 1)
-            if (value > best) best = value
-            if (value > alpha) alpha = value
-            if (alpha >= beta) break
+        val count = board.moves(moveLists[ply], !check)
+        rate(count, ply, 0)
+        for (i in 0 until count) {
+            val move = pick(i, count, ply)
+            board.make(move)
+            if (board.illegal()) { board.unmake(move); continue }
+            val score = -quiet(-beta, -alpha, ply + 1, left - 1)
+            board.unmake(move)
+            if (score > best) { best = score; if (score > alpha) alpha = score; if (alpha >= beta) break }
         }
         return best
     }
 
-    private data class SearchEntry(
-        val depth: Int,
-        val score: Int,
-        val bound: Int, // 0 exact, 1 lower bound, 2 upper bound
-        val bestMove: Move?
-    )
-
-    private val transpositionTable = LinkedHashMap<String, SearchEntry>(4096, 0.75f, true)
-    private val transpositionLimit = 120_000
-
-    private fun rememberQuietCutoff(s: Position, move: Move, ply: Int, depth: Int) {
-        if (s.board[move.to] != ' ' || move.promotion != ' ' ||
-            (s.board[move.from].lowercaseChar() == 'p' && move.to == s.ep)) return
-        if (ply in killerMoves.indices && killerMoves[ply][0] != move) {
-            killerMoves[ply][1] = killerMoves[ply][0]
-            killerMoves[ply][0] = move
-        }
-        val sideIndex = if (s.white) 0 else 1
-        val index = sideIndex * 4096 + move.from * 64 + move.to
-        historyScores[index] = (historyScores[index] + depth * depth).coerceAtMost(200_000)
-    }
-
-    private fun search(s: Position, depth: Int, alphaStart: Int, beta: Int, ply: Int = 0): Int {
-        checkStopped()
-        if (depth <= 0) return quiescence(s, alphaStart, beta, 5)
-        val moves = legal(s)
-        if (moves.isEmpty()) return if (inCheck(s)) -100000 - depth else 0
-        if (ChessDrawRules.isAutomaticDraw(s.half, insufficientMaterial(s))) return 0
-        val key = searchCacheKey(s)
-        val cached = transpositionTable[key]
-        var alpha = alphaStart
-        if (cached != null && cached.depth >= depth) {
-            when (cached.bound) {
-                0 -> return cached.score
-                1 -> if (cached.score >= beta) return cached.score
-                2 -> if (cached.score <= alpha) return cached.score
+    private fun search(depthLeft: Int, alphaStart: Int, betaStart: Int, ply: Int, afterNull: Boolean): Int {
+        if (++nodes and 1023 == 0L) checkStopped()
+        if (board.repeated() || dead()) return 0
+        val check = board.inCheck()
+        // A check is never the end of the story, so look one move further.
+        val depth = if (check) depthLeft + 1 else depthLeft
+        if (depth <= 0 || ply >= MAX_PLY) return quiet(alphaStart, betaStart, ply, 8)
+        // A mate already found nearer to the start cannot be beaten here.
+        var alpha = maxOf(alphaStart, -MATE + ply)
+        val beta = minOf(betaStart, MATE - ply - 1)
+        if (alpha >= beta) return alpha
+        val slot = (board.key and (TABLE - 1).toLong()).toInt()
+        var first = 0
+        if (tableKeys[slot] == board.key) {
+            val data = tableData[slot]
+            first = (data shr 24 and 0xffff).toInt()
+            if ((data shr 44).toInt() >= depth) {
+                val raw = (data and 0xffffff).toInt() - INFINITE
+                val score = if (raw > MATE - MAX_PLY) raw - ply else if (raw < -MATE + MAX_PLY) raw + ply else raw
+                val bound = (data shr 40 and 3).toInt()
+                if (bound == EXACT || bound == LOWER && score >= beta || bound == UPPER && score <= alpha) return score
             }
         }
-        val originalAlpha = alpha
-        val ordered = if (cached?.bestMove != null) {
-            moves.sortedWith(compareByDescending<Move> { it == cached.bestMove }.thenByDescending { scoreMove(s, it, ply) })
-        } else moves.sortedByDescending { scoreMove(s, it, ply) }
-        var best = -1_000_000
-        var bestMove: Move? = null
-        for (move in ordered) {
-            val value = -search(apply(s, move), depth - 1, -beta, -alpha, ply + 1)
-            if (value > best) {
-                best = value
-                bestMove = move
+        val narrow = beta - alpha == 1
+        if (narrow && !check && !afterNull && depth >= 3 && beta < MATE - MAX_PLY && board.hasPieces() && evaluate() >= beta) {
+            board.makeNull()
+            val score = -search(depth - 3, -beta, -beta + 1, ply + 1, true)
+            board.unmakeNull()
+            if (score >= beta) return if (score > MATE - MAX_PLY) beta else score
+        }
+        val count = board.moves(moveLists[ply], false)
+        rate(count, ply, first)
+        val start = alpha
+        var best = -INFINITE
+        var bestMove = 0
+        var played = 0
+        for (i in 0 until count) {
+            val move = pick(i, count, ply)
+            val calm = board.squares[SearchBoard.target(move)] == ' ' && move < 4096
+            board.make(move)
+            if (board.illegal()) { board.unmake(move); continue }
+            played++
+            var score: Int
+            if (played == 1) score = -search(depth - 1, -beta, -alpha, ply + 1, false)
+            else {
+                // Late quiet moves are rarely best: look less deeply first, and again if one surprises.
+                val less = if (depth >= 3 && played > 4 && calm && !check && !board.inCheck()) (if (played > 12) 2 else 1) else 0
+                score = -search(depth - 1 - less, -alpha - 1, -alpha, ply + 1, false)
+                if (less > 0 && score > alpha) score = -search(depth - 1, -alpha - 1, -alpha, ply + 1, false)
+                if (score > alpha && score < beta) score = -search(depth - 1, -beta, -alpha, ply + 1, false)
             }
-            if (value > alpha) alpha = value
+            board.unmake(move)
+            if (score > best) { best = score; bestMove = move }
+            if (score > alpha) alpha = score
             if (alpha >= beta) {
-                rememberQuietCutoff(s, move, ply, depth)
+                if (calm) {
+                    if (killers[ply][0] != move) { killers[ply][1] = killers[ply][0]; killers[ply][0] = move }
+                    val index = (if (board.white) 0 else 4096) + SearchBoard.origin(move) * 64 + SearchBoard.target(move)
+                    history[index] = minOf(history[index] + depth * depth, 800_000)
+                }
                 break
             }
         }
-        val bound = when {
-            best <= originalAlpha -> 2
-            best >= beta -> 1
-            else -> 0
-        }
-        transpositionTable[key] = SearchEntry(depth, best, bound, bestMove)
-        if (transpositionTable.size > transpositionLimit) {
-            val iterator = transpositionTable.entries.iterator()
-            repeat(transpositionTable.size / 4) { if (iterator.hasNext()) { iterator.next(); iterator.remove() } }
-        }
+        if (played == 0) return if (check) -MATE + ply else 0
+        store(depth, if (best <= start) UPPER else if (best >= beta) LOWER else EXACT, bestMove, best, ply)
         return best
     }
 
@@ -268,34 +292,43 @@ internal class ChessEngine {
      * iteration's best move is searched first, so a partial iteration is still usable.
      */
     fun chooseMove(s: Position, difficulty: Int, timeLimitMs: Long = timeLimitFor(difficulty)): Move? {
-        val moves = legal(s)
-        if (moves.isEmpty()) return null
-        transpositionTable.clear()
-        killerMoves.forEach { it[0] = null; it[1] = null }
-        historyScores.fill(0)
-        // Keep conversion bounded; callers cannot accidentally wrap the monotonic deadline.\n        val boundedMillis = timeLimitMs.coerceIn(0L, 60_000L)\n        deadline = System.nanoTime() + boundedMillis * 1_000_000L
-        var bestMove = moves.first()
-        val maxDepth = difficulty + 2
-        for (depth in 1..maxDepth) {
-            var iterationBest = bestMove
-            var iterationScore = -1_000_000
-            var alpha = -1_000_000
-            val ordered = if (depth == 1) moves.sortedByDescending { scoreMove(s, it) }
-                else moves.sortedWith(compareByDescending<Move> { it == bestMove }.thenByDescending { scoreMove(s, it) })
-            try {
-                for (move in ordered) {
-                    val value = -search(apply(s, move), depth - 1, -1_000_000, -alpha)
-                    if (value > iterationScore) {
-                        iterationScore = value
-                        iterationBest = move
+        val legal = ChessRules.legal(s)
+        if (legal.isEmpty()) return null
+        val limit = timeLimitMs.coerceIn(0L, 60_000L) * 1_000_000L
+        val began = System.nanoTime()
+        deadline = began + limit
+        nodes = 0L; completedDepth = 0
+        if (legal.size == 1) return legal[0]
+        board = SearchBoard(s)
+        val order = legal.map { SearchBoard.encode(it) }.toMutableList()
+        moveLists[0].let { list -> order.forEachIndexed { i, move -> list[i] = move } }
+        rate(order.size, 0, 0)
+        val scores = scoreLists[0].copyOf(order.size)
+        val ranking = order.indices.sortedByDescending { scores[it] }.map { order[it] }
+        order.clear(); order.addAll(ranking)
+        var best = order[0]
+        try {
+            for (depth in 1..depthFor(difficulty)) {
+                checkStopped()
+                var alpha = -INFINITE
+                for ((i, move) in order.withIndex()) {
+                    board.make(move)
+                    var score: Int
+                    if (i == 0) score = -search(depth - 1, -INFINITE, INFINITE, 1, false)
+                    else {
+                        score = -search(depth - 1, -alpha - 1, -alpha, 1, false)
+                        if (score > alpha) score = -search(depth - 1, -INFINITE, -alpha, 1, false)
                     }
-                    if (value > alpha) alpha = value
+                    board.unmake(move)
+                    if (score > alpha) { alpha = score; best = move }
                 }
-            } catch (_: SearchStopped) {
-                return iterationBest
+                completedDepth = depth
+                order.remove(best); order.add(0, best)
+                // A forced mate is found, or the next round would hardly finish in time.
+                if (alpha > MATE - MAX_PLY && MATE - alpha <= depth || alpha < -MATE + MAX_PLY && depth > 6) break
+                if (difficulty >= 2 && System.nanoTime() - began > limit / 2) break
             }
-            bestMove = iterationBest
-        }
-        return bestMove
+        } catch (_: SearchStopped) { }
+        return SearchBoard.decode(best)
     }
 }
