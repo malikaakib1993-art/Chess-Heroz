@@ -1,6 +1,7 @@
 build/
 .gradle/
 local.properties
-# Built by scripts/build_engines.sh
-app/src/main/jniLibs/
+# Private signing keys
+*.jks
+*.p12
 __pycache__/

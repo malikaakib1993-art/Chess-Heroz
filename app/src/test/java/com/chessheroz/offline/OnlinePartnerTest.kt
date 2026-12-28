@@ -60,4 +60,34 @@ class OnlinePartnerTest {
         assertNotNull("the app joined", match?.peer)
         assertTrue("a real game was played", match!!.moves.size >= 4)
     }
+
+    /** Is found by PLAY, answers the moves of a person, accepts a draw and a rematch, and resigns the second game. */
+    @Test fun isFoundByQuickMatch() {
+        val file = System.getenv("ARENA_QUICK")
+        assumeTrue(file != null)
+        val heard = LinkedBlockingQueue<Pair<String, ByteArray>>()
+        val link = OnlineLink(0, { topic, data -> heard.add(topic to data) }, {}) { host, port -> dial(host, port) }
+        val session = OnlineSession(Profile("PARTNER", false, 1600), link, null, true)
+        val engine = ChessEngine()
+        fun now() = System.nanoTime() / 1_000_000
+        val began = now(); var ticked = 0L; var ready = false; var drawn = false; var resignAt = 0L; var done = false
+        while (!done && now() - began < 400_000L) {
+            if (now() - ticked >= 1_000L) { ticked = now(); session.tick(now()) }
+            if (link.connected && !ready) { ready = true; File(file!!).writeText("ready") }
+            val (topic, data) = heard.poll(100, TimeUnit.MILLISECONDS) ?: Pair("", ByteArray(0))
+            val events = if (topic.isEmpty()) emptyList() else session.receive(topic, data, now())
+            events.forEach { println("${it.kind} ${it.move}") }
+            val match = session.match ?: continue
+            if (events.any { it.kind == OnlineMatch.Kind.DRAW_OFFER }) { drawn = match.draw(); session.sync(); println("draw accepted $drawn") }
+            if (drawn && match.game == 1 && match.peerWantsRematch) { match.rematch(); session.sync() }
+            if (match.game == 2 && resignAt == 0L) resignAt = now() + 9_000L
+            if (resignAt > 0L && now() > resignAt) { match.resign(); repeat(5) { session.sync(); Thread.sleep(500) }; done = true }
+            if (match.myTurn && !drawn) {
+                val position = match.moves.fold(ChessRules.initial()) { p, name -> ChessRules.apply(p, ChessRules.legal(p).first { ChessRules.uci(it) == name }) }
+                engine.chooseMove(position, 0)?.let { match.play(ChessRules.uci(it)); session.sync() }
+            }
+        }
+        session.close()
+        assertTrue("draw", drawn); assertTrue("second game", done)
+    }
 }

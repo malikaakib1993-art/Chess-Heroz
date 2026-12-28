@@ -9,7 +9,7 @@ internal class Profile(val name: String, val engine: Boolean, val rating: Int)
  * a lost message or a short break in the connection repairs itself. Every move is checked by both.
  */
 internal class OnlineMatch(val host: Boolean, private val me: Profile, private val random: Random = Random.Default) {
-    enum class Kind { JOINED, STARTED, MOVE, DRAW_OFFER, DRAWN, RESIGNED, FLAGGED, FULL }
+    enum class Kind { JOINED, STARTED, MOVE, DRAW_OFFER, DRAWN, RESIGNED, FLAGGED, HELPED, FULL }
     class Event(val kind: Kind, val move: String = "")
 
     companion object {
@@ -32,6 +32,10 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
     private var offeredAt = -1
     private var peerOfferedAt = -1
     private var wanted = 1
+    /** True while SELENE plays for the person on this phone; the rival is told. */
+    var helped = false
+    var peerHelped = false
+        private set
     private var peerWanted = 1
     var peerClock = ChessClock.START
         private set
@@ -43,7 +47,7 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
     val rivalOfferedDraw get() = peerOfferedAt >= 0 && moves.size - peerOfferedAt in 0..1
 
     fun line(myClockMs: Long): String = listOf(VERSION, id, peerId, if (host) "H" else "G", game, if (hostWhite) 1 else 0,
-        me.name, if (me.engine) "E" else "P", me.rating, moves.joinToString(" "), myClockMs, end, offeredAt, wanted).joinToString("|")
+        me.name, if (me.engine) "E" else if (helped) "S" else "P", me.rating, moves.joinToString(" "), myClockMs, end, offeredAt, wanted).joinToString("|")
 
     /** Adds a move of this phone; false if it is not this phone's turn or the move is not legal. */
     fun play(move: String): Boolean = myTurn && add(move)
@@ -84,13 +88,14 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
         peerClock = ChessClock.START
         wanted = game
         peerWanted = game
+        helped = false; peerHelped = false
     }
 
     /** Takes a line from the other phone and tells what it changed. Damaged or foreign lines are ignored. */
     fun receive(line: String): List<Event> {
         val f = line.split("|")
         if (f.size != 14 || f[0] != VERSION || f[1] == id || !f[1].matches(Regex("[0-9a-f]{8}"))) return emptyList()
-        if (f[3] !in setOf("H", "G") || (f[3] == "H") == host || f[5] !in setOf("0", "1") || f[7] !in setOf("E", "P")) return emptyList()
+        if (f[3] !in setOf("H", "G") || (f[3] == "H") == host || f[5] !in setOf("0", "1") || f[7] !in setOf("E", "P", "S")) return emptyList()
         if (peerId.isNotEmpty() && f[1] != peerId) return emptyList()
         if (f[2].isNotEmpty() && f[2] != id) return listOf(Event(Kind.FULL))
         val theirGame = f[4].toIntOrNull()?.takeIf { it in 0..game + 1 } ?: return emptyList()
@@ -100,7 +105,8 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
         if (f[11] !in setOf("", "RESIGN", "FLAG", "DRAW")) return emptyList()
         val theirs = if (f[9].isEmpty()) emptyList() else f[9].split(" ")
         if (theirs.size > 512 || theirs.any { !it.matches(Regex("[a-h][1-8][a-h][1-8][qrbn]?")) }) return emptyList()
-        if (theirGame == game + 1 && theirs.isNotEmpty()) return emptyList()
+        // The host can have made the first move already when the message about the start was lost.
+        if (theirGame == game + 1 && theirs.size > 1) return emptyList()
         var verified = ChessRules.initial()
         for (name in theirs) {
             val legal = ChessRules.legal(verified).firstOrNull { ChessRules.uci(it) == name } ?: return emptyList()
@@ -117,6 +123,9 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
         if (theirGame == game) peerWanted = maxOf(peerWanted, want.coerceAtMost(game + 1))
         if (host && begin()) { events.add(Event(Kind.STARTED)); return events }
         if (game == 0 || theirGame != game) return events
+        val theyAreHelped = f[7] == "S"
+        if (theyAreHelped && !peerHelped) events.add(Event(Kind.HELPED))
+        peerHelped = theyAreHelped
         if (theirs.size == moves.size + 1 && !myTurn && theirs.subList(0, moves.size) == moves && add(theirs.last())) {
             events.add(Event(Kind.MOVE, theirs.last()))
         }

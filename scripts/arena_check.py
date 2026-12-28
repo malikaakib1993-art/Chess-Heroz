@@ -1,5 +1,5 @@
 """Runs inside the "Arena" workflow: engines and an online match on the emulator, driven by touch."""
-import os, pathlib, re, subprocess, sys, time
+import chess, os, pathlib, re, subprocess, sys, time
 
 APP = 'com.chessheroz.offline'
 ROOM = '/tmp/room.txt'
@@ -117,6 +117,9 @@ if place:
 else: check('SELENE button is shown', False)
 
 start(); shot('menu')
+if tap('Edit'):
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2)
+    check('Back returns to the list', any(n[0] == 'Engine arena' for n in nodes()))
 for index, (name, wanted) in enumerate((('example engine', 'Works'), ('endless loop is stopped', 'Does not work: No move after 10 seconds'), ('engine has no way out', 'Works'))):
     before = log()
     if tap('Edit', index) and tap('Test'):
@@ -145,12 +148,72 @@ if tap('Start match'):
     found = wait(r'end (\w+ winner \w+)', 70); time.sleep(3); shot('failed-engine')
     check('an engine that hangs loses', found == 'FAILED winner EXAMPLE', str(found))
 
-if os.path.exists(ROOM): os.remove(ROOM)
 jars = [str(next(pathlib.Path.home().glob(f'.gradle/caches/**/{name}'))) for name in ('junit-4.13.2.jar', 'hamcrest-core-1.3.jar', 'kotlin-stdlib-[12].*[0-9].jar')]
 path = ':'.join(['app/build/tmp/kotlin-classes/debug', 'app/build/tmp/kotlin-classes/debugUnitTest', *jars])
-partner = subprocess.Popen(['java', '-cp', path, 'org.junit.runner.JUnitCore', f'{APP}.OnlinePartnerTest'], env={**os.environ, 'ARENA_ROOM': ROOM}, stdout=open('shots/partner.txt', 'w'), stderr=subprocess.STDOUT)
-end = time.time() + 60
-while not os.path.exists(ROOM) and time.time() < end and partner.poll() is None: time.sleep(1)
+
+
+def partner_for(name, variable):
+    """A player on another machine: the test class run as a program, over the real server."""
+    if os.path.exists(ROOM): os.remove(ROOM)
+    run = subprocess.Popen(['java', '-cp', path, 'org.junit.runner.JUnitCore', f'{APP}.OnlinePartnerTest'], env={**os.environ, variable: ROOM}, stdout=open(f'shots/{name}.txt', 'w'), stderr=subprocess.STDOUT)
+    end = time.time() + 60
+    while not os.path.exists(ROOM) and time.time() < end and run.poll() is None: time.sleep(1)
+    return run
+
+
+def finish(run, what):
+    try: run.wait(60)
+    except subprocess.TimeoutExpired: run.kill()
+    check(what, run.returncode == 0, f'exit {run.returncode}')
+
+
+def played():
+    """Moves of the newest match, from the log."""
+    return re.findall(r'move \d+ (\w+)', log().split('start ')[-1])
+
+
+def touch(name, white, left, top, size):
+    for square in (name[:2], name[2:4]):
+        x, y = 'abcdefgh'.index(square[0]), 8 - int(square[1])
+        if not white: x, y = 7 - x, 7 - y
+        adb('shell', 'input', 'tap', str(int(left + (x + .5) * size / 8)), str(int(top + (y + .5) * size / 8))); time.sleep(.8)
+
+
+def person_against_person():
+    """PLAY finds a person; moves by touch, SELENE, a draw and a rematch."""
+    quick = partner_for('quick', 'ARENA_QUICK')
+    start('E0', 'LYRA1', 'E0', '--ez', 'play', 'true')
+    names = wait(r'start (.*PARTNER.*)', 40)
+    check('PLAY finds a person', bool(names))
+    if not names: quick.kill(); return
+    white = names.startswith('AAKIB')
+    left, top, size = map(int, wait(r'board (\d+ \d+ \d+)', 40).split())
+    for turn in range(2):
+        end = time.time() + 40
+        while time.time() < end and (len(played()) % 2 == 0) != white: time.sleep(1)
+        board = chess.Board()
+        for name in played(): board.push_uci(name)
+        # A quiet pawn or knight move in the middle, if there is one.
+        name = sorted((m.uci() for m in board.legal_moves if not m.promotion), key=lambda m: abs(ord(m[2]) - ord('d')))[0]
+        before = len(played())
+        touch(name, white, left, top, size); time.sleep(2)
+        check(f'move {name} by touch', played()[before:before + 1] == [name])
+    selene, draw = wait(r'button SELENE (\d+ \d+)', 5), wait(r'button DRAW (\d+ \d+)', 5)
+    adb('shell', 'input', 'tap', *selene.split())
+    check('SELENE plays in an online match', bool(wait(r'help (over)', 90))); time.sleep(3)
+    check('the rival is told about SELENE', open('shots/quick.txt').read().count('HELPED') == 1)
+    adb('shell', 'input', 'tap', *draw.split())
+    check('a draw is agreed', wait(r'end (\w+) winner none', 20) == 'AGREED'); time.sleep(3); shot('quick-draw')
+    again = wait(r'button REMATCH (\d+ \d+)', 10)
+    before = log(); adb('shell', 'input', 'tap', *again.split())
+    other = wait(r'start (.*PARTNER.*)', 20, before)
+    check('rematch with the other colour', bool(other) and other.startswith('AAKIB') != white, str(other))
+    check('the second game ends too', wait(r'end (\w+) winner AAKIB', 40, before) == 'RESIGNED')
+    finish(quick, 'the found person had no error')
+
+
+person_against_person()
+partner = partner_for('partner', 'ARENA_ROOM')
 if not os.path.exists(ROOM): check('partner opened a room on a real server', False)
 else:
     time.sleep(1); code = open(ROOM).read().strip(); print('Room', code)
@@ -161,9 +224,7 @@ else:
         check('online match started', bool(wait(r'start (.*PARTNER.*)', 60)))
         check('moves cross the internet', bool(wait(r'move (6) ', 150))); shot('online')
         check('the online match ends on this phone too', wait(r'end (\w+) winner EXAMPLE', 330) == 'RESIGNED'); time.sleep(3); shot('online-end')
-try: partner.wait(60)
-except subprocess.TimeoutExpired: partner.kill()
-check('partner finished without an error', partner.returncode == 0, f'exit {partner.returncode}')
+finish(partner, 'partner finished without an error')
 
 collect()
 open('shots/errors.txt', 'w').write(errors); open('shots/arena.txt', 'w').write(log())

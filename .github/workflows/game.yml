@@ -5,6 +5,8 @@ on:
   push:
     paths:
       - '.github/workflows/game.yml'
+      - 'app/build.gradle.kts'
+      - 'app/src/main/AndroidManifest.xml'
       - 'scripts/game_check.sh'
       - 'scripts/play_game.py'
       - 'app/src/main/java/com/chessheroz/offline/ChessEngine.kt'
@@ -25,7 +27,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
       - run: gradle assembleDebug && pip install --quiet chess
       - name: Allow hardware acceleration
         run: |

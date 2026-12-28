@@ -75,6 +75,7 @@ internal class MatchView(
     private var hitAt = -1
     private var records = emptyMap<String, Record>()
     private var told = false
+    private var toldEnd = false
     private var pressed = ""
     private val buttons = LinkedHashMap<String, RectF>()
     private val area = RectF()
@@ -149,6 +150,7 @@ internal class MatchView(
         calledAt = now()
         selected = -1; targets = emptyList()
         Log.i(TAG, "help ${helper.left}")
+        online?.helped = true; session?.sync()
         sounds.play("unlock")
         if (game.position.white == person) next()
     }
@@ -179,7 +181,7 @@ internal class MatchView(
         selected = -1; targets = emptyList(); info = ""
         val helped = helper.active && seat(side).kind == Seat.Kind.PERSON
         announce(side, time)
-        if (helped && helper.played()) { releasedAt = time; Log.i(TAG, "help over") }
+        if (helped && helper.played()) { releasedAt = time; Log.i(TAG, "help over"); online?.helped = false }
         if (game.end != null) ended() else next()
         return true
     }
@@ -243,6 +245,7 @@ internal class MatchView(
             OnlineMatch.Kind.FLAGGED -> { game.timeOver(!bottomWhite, now()); ended() }
             OnlineMatch.Kind.DRAWN -> { game.finish(ArenaGame.End.AGREED, null, now()); ended() }
             OnlineMatch.Kind.DRAW_OFFER -> if (person != null) banner = Banner("DRAW OFFERED", seat(!bottomWhite).title, now())
+            OnlineMatch.Kind.HELPED -> { banner = Banner(HELPER, "plays for ${seat(!bottomWhite).title}", now()); sounds.play("banner") }
             else -> { }
         }
         invalidate()
@@ -389,7 +392,7 @@ internal class MatchView(
         if (!began && time - opened < VS_TIME) versus(c, w, h, side, time)
         if (game.end != null) result(c, w, h, side, time)
         music(time)
-        if (began && !told) tell()
+        if (began && !told || game.end != null && !toldEnd && buttons.isNotEmpty()) { toldEnd = game.end != null; tell() }
         val busy = !began || time - movedAt < RIPPLE + SLIDE + 60 || banner != null || effects.active || helper.active || selected >= 0 ||
             time - calledAt < SUMMON || time - releasedAt < 1_000L || game.end != null
         if (busy) postInvalidateOnAnimation() else if (!hidden) postInvalidateDelayed(if (game.clock.left(game.position.white, time) < 10_000L) 50L else 200L)
@@ -401,6 +404,7 @@ internal class MatchView(
     private fun tell() {
         told = true
         val at = IntArray(2); getLocationOnScreen(at)
+        Log.i(TAG, "board ${at[0] + area.left.toInt()} ${at[1] + area.top.toInt()} ${area.width().toInt()}")
         for ((name, r) in buttons) Log.i(TAG, "button $name ${at[0] + r.centerX().toInt()} ${at[1] + r.centerY().toInt()}")
     }
 
@@ -486,6 +490,7 @@ internal class MatchView(
             quiet > OnlineSession.AWAY -> "Rival is not answering: ${(OnlineSession.GONE - quiet).coerceAtLeast(0L) / 1000} s"
             online?.rivalOfferedDraw == true && person != null -> "Your rival offers a draw"
             helper.active -> if (game.position.white == person) "Selene plays for you" else "${seat(game.position.white).title} is thinking"
+            online?.peerHelped == true -> "Selene plays for ${seat(!bottomWhite).title}"
             info.isNotEmpty() -> "${seat(game.position.white).title}   $info"
             seat(game.position.white).kind == Seat.Kind.PERSON -> if (ChessRules.inCheck(game.position)) "You are in check" else "Your move"
             else -> "${seat(game.position.white).title} is thinking"
