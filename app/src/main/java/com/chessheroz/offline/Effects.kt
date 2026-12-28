@@ -22,7 +22,7 @@ internal class Effects(seed: Int = 7) {
     ) { var age = 0f }
 
     private val particles = ArrayList<Particle>()
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    // Lazy so the simulation/emitter logic can be unit-tested on the JVM without Android graphics stubs.\n    private val paint by lazy { Paint(Paint.ANTI_ALIAS_FLAG) }
     private val random = Random(seed)
     private val limit = 260
     private var lastTime = -1L
