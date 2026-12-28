@@ -658,13 +658,30 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
     /** Fine marble cracks and a bevel; kept inside the square. */
     private fun veins(c: Canvas, x: Float, y: Float, cell: Float, light: Boolean, random: Random) {
         p.style = Paint.Style.STROKE
-        repeat(4) {
-            var vx = random.nextFloat(); var vy = random.nextFloat()
-            p.strokeWidth = cell * (.005f + random.nextFloat() * .010f)
-            p.color = withAlpha(if (light) 0xffff9a80.toInt() else 0xffd8c0a8.toInt(), if (light) .10f + random.nextFloat() * .22f else .04f + random.nextFloat() * .08f)
+        // Fine flowing grain catches the light like polished timber, rather than noisy stone cracks.
+        repeat(5) { line ->
+            val start = .10f + random.nextFloat() * .78f
+            val drift = (random.nextFloat() - .5f) * .12f
+            p.strokeWidth = cell * (.004f + random.nextFloat() * .004f)
+            p.color = withAlpha(if (light) 0xffffe0ae.toInt() else 0xffffbd78.toInt(),
+                if (light) .055f + random.nextFloat() * .055f else .045f + random.nextFloat() * .055f)
             c.drawPath(Path().apply {
-                moveTo(x + vx * cell, y + vy * cell)
-                repeat(5) { vx = (vx + random.nextFloat() * .36f - .18f).coerceIn(.02f, .98f); vy = (vy + random.nextFloat() * .36f - .18f).coerceIn(.02f, .98f); lineTo(x + vx * cell, y + vy * cell) }
+                moveTo(x + start * cell, y + .03f * cell)
+                cubicTo(x + (start + drift) * cell, y + .30f * cell,
+                    x + (start - drift) * cell, y + .68f * cell,
+                    x + (start + drift * .35f) * cell, y + .97f * cell)
+            }, p)
+        }
+        // Occasional darker grain gives each square a natural, restrained timber variation.
+        repeat(2) {
+            val start = .12f + random.nextFloat() * .76f
+            p.strokeWidth = cell * .0035f
+            p.color = withAlpha(if (light) 0xff70432c.toInt() else 0xff120706.toInt(), .07f)
+            c.drawPath(Path().apply {
+                moveTo(x + start * cell, y + .08f * cell)
+                cubicTo(x + (start + .025f) * cell, y + .36f * cell,
+                    x + (start - .018f) * cell, y + .70f * cell,
+                    x + start * cell, y + .92f * cell)
             }, p)
         }
         p.strokeWidth = cell * .012f; p.color = if (light) 0x40ffc0a0 else 0x33b05a40
