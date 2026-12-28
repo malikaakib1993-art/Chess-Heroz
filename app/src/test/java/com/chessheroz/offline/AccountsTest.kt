@@ -24,7 +24,7 @@ class AccountsTest {
         assertTrue(config.apiKey.isNotEmpty() && config.project.isNotEmpty()); assertFalse("no test server in the real game", config.testing)
     }
 
-    private val phone = Progress("AAKIB", Record(1540, 2, 5, 1, 2), 300, setOf("RUY LOPEZ", "ITALIAN GAME"), setOf(0, 8), mapOf("LYRA1" to 4), 2_000L)
+    private val phone = Progress("AAKIB", Record(1540, 2, 5, 1, 2), 300, setOf("RUY LOPEZ", "ITALIAN GAME"), setOf(0, 8), mapOf("LYRA1" to 4), 2_000L, setOf(20815), setOf(20808))
     private val cloud = Progress("AAKIB", Record(1610, 0, 9, 2, 6), 120, setOf("RUY LOPEZ", "SICILIAN DEFENCE"), setOf(0, 4), mapOf("LYRA1" to 2, "LYRA2" to 1), 1_000L)
 
     @Test fun progressSurvivesTheJourney() {

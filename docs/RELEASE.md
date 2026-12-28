@@ -9,6 +9,8 @@ Make it on your own computer and never send it to anybody, no AI included:
 
     keytool -genkeypair -v -keystore release.jks -alias obsidian -keyalg RSA -keysize 4096 -validity 10000
 
+Without a computer the same works on a phone in Termux: `pkg install openjdk-17`, then the command above, then `base64 -w0 release.jks`.
+
 Keep two copies of the file and the password in safe places. Then, in the repository: Settings, Secrets and variables, Actions, New repository secret:
 
 | Secret | Value |
@@ -19,7 +21,7 @@ Keep two copies of the file and the password in safe places. Then, in the reposi
 | `RELEASE_KEY_PASSWORD` | password of the key |
 
 ## 3. The bundle
-Actions, "Store build", Run workflow. The button appears when `release.yml` is on `main`. The result `store-bundle` contains the `.aab` file for Play Console. The version number grows with every run.
+Actions, "Store build", Run workflow. The button appears when `release.yml` is on `main`. Until then a tag does the same: Releases, Draft a new release, tag `store-1` on the branch `claude/stability-engine`. The result `store-bundle` contains the `.aab` file for Play Console. The version number grows with every run.
 
 ## 4. Play Console
 1. Create the app with the texts and pictures in `docs/store`.

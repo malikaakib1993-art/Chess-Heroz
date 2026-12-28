@@ -2,6 +2,9 @@ name: Store build
 # Builds the signed bundle for Google Play. Start it by hand; docs/RELEASE.md tells which secrets it needs.
 on:
   workflow_dispatch:
+  # A tag such as store-1 builds the bundle too, also while this file is not on the main branch.
+  push:
+    tags: ['store-*']
   pull_request:
     paths:
       - '.github/workflows/release.yml'
@@ -24,7 +27,7 @@ jobs:
       - name: Check the code and build without a key
         run: gradle lintVitalRelease bundleRelease
       - name: Sign with the private key
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -38,7 +41,7 @@ jobs:
           jarsigner -verify app/build/outputs/bundle/release/app-release.aab | grep -q 'jar verified'
           rm -f "$RELEASE_STORE_FILE"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         with:
           name: store-bundle
           path: app/build/outputs/bundle/release/app-release.aab

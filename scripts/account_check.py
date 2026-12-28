@@ -53,6 +53,19 @@ def players():
     return [json.loads(d['fields']['data']['stringValue']) for d in found]
 
 
+def owner(method, path, body=None):
+    """Changes the test server as its owner, past the rules."""
+    request = urllib.request.Request(f'http://127.0.0.1:8080/v1/projects/demo-obsidian/databases/(default)/documents/{path}', method=method,
+                                     data=json.dumps(body).encode() if body else None, headers={'Authorization': 'Bearer owner', 'Content-Type': 'application/json'})
+    with urllib.request.urlopen(request) as answer: return json.load(answer)
+
+
+def line(week, uid, name, points, wins, draws, losses):
+    fields = {'name': {'stringValue': name}, 'last': {'stringValue': 'seed'}, 'updated': {'timestampValue': '2026-01-01T00:00:00Z'}}
+    fields.update({k: {'integerValue': str(v)} for k, v in (('points', points), ('wins', wins), ('draws', draws), ('losses', losses))})
+    owner('PATCH', f'weeks/{week}/scores/{uid}', {'fields': fields})
+
+
 def progress():
     with open('/tmp/prefs', 'w') as f:
         f.write('<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="arena_name">AAKIB</string><string name="arena_YOU">1540,2,5,1,2</string><int name="crowns" value="250" /><boolean name="voice_announcements" value="false" /></map>\n')
@@ -86,20 +99,39 @@ adb('shell', 'pm', 'clear', APP); adb('logcat', '-c'); start()
 tap('Continue with Google'); logged('signed in with Google'); time.sleep(4)
 check('a new phone gets everything back', 'name="crowns" value="250"' in stored() and '1540,2,5,1,2' in stored())
 
+# The weekly ranking: other players are there already, and this phone has results waiting.
+day = int(time.time() // 86400); week = day - (day - 4) % 7
+uid = owner('GET', 'players')['documents'][0]['name'].split('/')[-1]
+for index, (name, points, wins, draws, losses) in enumerate((('NIGHT RIDER', 41, 8, 2, 3), ('QUEEN MAYA', 33, 7, 1, 4), ('KOFI', 12, 3, 1, 6), ('BLACK KNIGHT', 9, 2, 0, 1), ('ZARA-7', 4, 1, 0, 5))):
+    line(week, f'rival{index}', name, points, wins, draws, losses)
+line(week - 7, 'rival0', 'NIGHT RIDER', 60, 12, 0, 2); line(week - 7, uid, 'AAKIB', 25, 5, 0, 3)
+adb('shell', 'am', 'force-stop', APP)
+waiting = stored().replace('</map>', f'<string name="rank_waiting">{week},17,3,1,2</string></map>')
+with open('/tmp/prefs', 'w') as f: f.write(waiting)
+adb('push', '/tmp/prefs', '/data/local/tmp/prefs'); adb('shell', 'chmod', '644', '/data/local/tmp/prefs'); adb('shell', f'run-as {APP} cp /data/local/tmp/prefs {PREFS}')
+adb('logcat', '-c'); start('RankingActivity')
+check('results reach the ranking', logged(r'ranked \+17')); time.sleep(3)
+found = [n[0] for n in nodes()]; shot('6-ranking')
+check('the ranking is in order', [n for n in found if n in ('NIGHT RIDER', 'QUEEN MAYA', 'AAKIB', 'KOFI', 'ZARA-7')] == ['NIGHT RIDER', 'QUEEN MAYA', 'AAKIB', 'KOFI', 'ZARA-7'], str(found)[:300])
+tap('Last week'); check('the prize for last week is paid', logged('prize 300') and bool(seen('You win 300 crowns'))); shot('7-prize'); tap('Thank you')
+tap('This week'); tap('Last week'); time.sleep(3)
+check('the prize is paid only once', 'name="crowns" value="550"' in stored() and players()[0]['crowns'] == 550, str(players()[0]['crowns']))
+start(); shot('8-home')
+
 start('ArenaActivity')
 if tap('Account: Google'):
     time.sleep(2); shot('3-account')
     tap('Save now'); check('saving by hand', bool(seen('Your progress is saved')))
     tap('Sign out'); time.sleep(5)
-    check('signing out empties this phone', 'crowns" value="250"' not in stored() and len(players()) == 1); shot('4-signed-out')
+    check('signing out empties this phone', 'crowns" value="550"' not in stored() and len(players()) == 1); shot('4-signed-out')
 adb('logcat', '-c'); tap('Continue with Facebook')
 check('Facebook sign-in', logged('signed in with Facebook')); time.sleep(5)
-check('it is another account', sorted(p['crowns'] for p in players()) == [0, 250], str([p['crowns'] for p in players()]))
+check('it is another account', sorted(p['crowns'] for p in players()) == [0, 550], str([p['crowns'] for p in players()]))
 
 start('ArenaActivity')
 if tap('Account: Facebook') and tap('Delete account'):
     shot('5-delete'); tap('Delete for good'); check('the account is deleted', logged('deleted')); time.sleep(5)
-    check('nothing of it is left on the server', [p['crowns'] for p in players()] == [250])
+    check('nothing of it is left on the server', [p['crowns'] for p in players()] == [550])
 tap('Play as guest'); time.sleep(2)
 adb('shell', 'am', 'force-stop', APP); start()
 check('a guest is not asked again', 'MainActivity' in top())

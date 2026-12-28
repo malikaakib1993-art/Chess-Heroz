@@ -15,5 +15,13 @@ Players sign in with Google or Facebook, or play as a guest. `Accounts.kt` talks
 4. Create `app/facebook.properties` with two lines, `app_id=...` and `client_token=...` (Facebook: Settings, Advanced, Client token).
 5. Ask for public access to `public_profile` and `email` and publish the Facebook app. Until then only its own testers can sign in.
 
+## Weekly ranking
+`Ranking.kt`, `RankingActivity.kt` and the `weeks` part of `firestore.rules`. Publish the new rules once (Firestore, Rules, paste, Publish); until then the page says that the ranking is not switched on.
+
+- One document for each player and week, `weeks/{Monday in days since 1970}/scores/{uid}`. A new week starts by itself.
+- The rules refuse results of other players, of other weeks, points that do not fit the wins, and more than one match in 20 seconds. The phone still reports its own results, so a changed app can cheat within these limits. Prizes are crowns only; do not give anything of value without checking matches on a server.
+- Offensive name: look into the collection `reports`, then delete the line in `weeks`.
+- Opening the page reads up to 30 documents.
+
 ## Web pages
 `web/` holds the privacy policy and the page for deleting accounts, which Google Play asks for. `firebase deploy` puts them and the rules online.

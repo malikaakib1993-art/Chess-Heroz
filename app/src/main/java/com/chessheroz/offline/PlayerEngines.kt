@@ -112,8 +112,11 @@ internal object PlayerEngines {
             "white:${position.white},moveTimeMs:$moveMs,timeLeftMs:$leftMs,opponentTimeMs:$otherMs}"
     }
 
-    /** Share of the clock for one move: about a fortieth, at most five seconds. */
-    fun moveTime(leftMs: Long): Long = if (leftMs <= 0L) 0L else (leftMs / 40).coerceIn(30L, 5_000L)
+    /** Share of the clock for one move: about a fortieth, at most five seconds and less in the opening. */
+    fun moveTime(leftMs: Long, ply: Int = Int.MAX_VALUE): Long = if (leftMs <= 0L) 0L else (leftMs / 40).coerceIn(30L, 5_000L).coerceAtMost(openingTime(ply))
+
+    /** Longest thinking time after [ply] half-moves: the first moves are quick, then it grows to the full time. */
+    fun openingTime(ply: Int): Long = when { ply < 8 -> 700L; ply < 14 -> 1_500L; ply < 20 -> 3_000L; else -> 5_000L }
 
     fun fen(p: Position): String {
         val rows = (0..7).joinToString("/") { r ->

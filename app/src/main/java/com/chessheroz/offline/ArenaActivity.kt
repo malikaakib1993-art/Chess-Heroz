@@ -198,6 +198,7 @@ class ArenaActivity : Activity() {
             val session = Account.session(context)
             put(button(if (session == null) "Sign in to save your progress" else "Account: ${session.provider}") { startActivity(Intent(context, LoginActivity::class.java)) }, 20)
         }
+        put(button("Weekly ranking") { startActivity(Intent(context, RankingActivity::class.java)) }, 10)
         put(text("Your engines", 19f, GothicArt.GLOW, true), 20)
         if (PlayerEngines.all.isEmpty()) put(text("No engine yet. Ask any AI to write one with the ready-made prompt, paste its answer here, and send it into matches.", color = GothicArt.MUTED), 6)
         for (engine in PlayerEngines.all) {
@@ -416,6 +417,13 @@ class ArenaActivity : Activity() {
             if (points == 1.0 && other.kind != Seat.Kind.REMOTE) edit.putInt("beaten_${player.id}_${other.id}", settings.getInt("beaten_${player.id}_${other.id}", 0) + 1)
         }
         edit.apply()
+        val mate = game.end == ArenaGame.End.CHECKMATE
+        for ((player, other, points) in listOf(Triple(white, black, score), Triple(black, white, 1.0 - score))) if (Ranking.counts(player, other, game.moves.size, mate)) {
+            val won = Ranking.points(points, other)
+            Ranking.add(settings, Ranking.Results(Ranking.week(AccountServer.now()), won, if (points == 1.0) 1 else 0, if (points == .5) 1 else 0, if (points == .0) 1 else 0))
+            if (won > 0) say(if (Account.session(this) != null) "Weekly ranking: +$won" else "+$won for the weekly ranking. Sign in to take part.")
+        }
+        Account.sync(this)
         return changed
     }
 

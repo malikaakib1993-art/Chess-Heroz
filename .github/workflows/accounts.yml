@@ -13,6 +13,8 @@ on:
       - 'app/src/main/AndroidManifest.xml'
       - 'app/src/main/java/com/chessheroz/offline/Accounts.kt'
       - 'app/src/main/java/com/chessheroz/offline/LoginActivity.kt'
+      - 'app/src/main/java/com/chessheroz/offline/Ranking.kt'
+      - 'app/src/main/java/com/chessheroz/offline/RankingActivity.kt'
       - 'app/src/main/java/com/chessheroz/offline/SignIn.kt'
 permissions:
   contents: read
@@ -38,7 +40,7 @@ jobs:
           for _ in $(seq 1 90); do curl -s http://127.0.0.1:9099 >/dev/null && curl -s http://127.0.0.1:8080 >/dev/null && exit 0; sleep 1; done
           cat "$RUNNER_TEMP/server.txt"; exit 1
       - name: Test the account code
-        run: FIREBASE_TEST=127.0.0.1 gradle testDebugUnitTest --tests '*AccountsTest'
+        run: FIREBASE_TEST=127.0.0.1 gradle testDebugUnitTest --tests '*AccountsTest' --tests '*RankingTest'
       - name: Build the app for the test server
         run: |
           echo '{"emulator":"10.0.2.2","project_info":{"project_id":"demo-obsidian"},"client":[{"client_info":{"android_client_info":{"package_name":"com.obsidiangambit.chess"}},"oauth_client":[],"api_key":[{"current_key":"KEY"}]}]}' > app/src/main/assets/google-services.json
