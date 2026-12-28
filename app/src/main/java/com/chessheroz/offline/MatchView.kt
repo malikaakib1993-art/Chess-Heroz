@@ -22,16 +22,24 @@ import kotlin.math.sin
 @SuppressLint("ViewConstructor")
 internal class MatchView(
     context: Context, private val white: Seat, private val black: Seat, private val js: JsEngines, private val sounds: Sounds,
-    private val session: OnlineSession?, private val onResult: (ArenaGame) -> Unit, private val onLeave: () -> Unit, private val onAgain: () -> Unit
+    private val session: OnlineSession?, private val onOpening: (String) -> Int,
+    /** Called at the end; gives back the new records by id. */
+    private val onResult: (ArenaGame) -> Map<String, Record>, private val onLeave: () -> Unit, private val onAgain: () -> Unit
 ) : View(context) {
     companion object {
         const val TAG = "Arena"
-        private const val VS_TIME = 2_200L
+        const val HELPER = "SELENE"
+        private const val VS_TIME = 2_600L
         private const val SLIDE = 240L
         private const val BANNER = 1_700L
         /** Longest thinking time of a player's engine, whatever its clock says. */
         private const val ENGINE_LIMIT = 30_000L
         private const val FAST = 8
+        /** SELENE's entrance, before her first move. */
+        private const val SUMMON = 2_600L
+        private const val RIPPLE = 520L
+        private const val BLUE = 0xff2f6fff.toInt()
+        private const val RED = 0xffff1e1e.toInt()
     }
 
     private class Banner(val title: String, val note: String, val since: Long)
@@ -40,8 +48,7 @@ internal class MatchView(
     private val art = GothicArt(resources)
     private val sprites = PieceSprites(resources)
     private val effects = Effects()
-    private val frame = BitmapFactory.decodeResource(resources, R.drawable.banner_frame)
-    private val hall = BitmapFactory.decodeResource(resources, R.drawable.bg_match, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 })
+    private val show = MatchArt(resources, art, sprites)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -54,6 +61,7 @@ internal class MatchView(
     private var movedAt = 0L
     private var endedAt = 0L
     private var selected = -1
+    private var selectedAt = 0L
     private var targets = emptyList<Move>()
     private var banner: Banner? = null
     private var openingName = ""
@@ -61,6 +69,12 @@ internal class MatchView(
     private var failure = ""
     private var fast = false
     private var turn = 0
+    private val helper = Helper()
+    private var calledAt = 0L
+    private var releasedAt = 0L
+    private var hitAt = -1
+    private var records = emptyMap<String, Record>()
+    private var told = false
     private var pressed = ""
     private val buttons = LinkedHashMap<String, RectF>()
     private val area = RectF()
@@ -99,18 +113,9 @@ internal class MatchView(
         val player = seat(side)
         val left = game.clock.left(side, now())
         when (player.kind) {
-            Seat.Kind.PERSON, Seat.Kind.REMOTE -> { }
-            Seat.Kind.RULER -> {
-                val position = game.position.copyDeep()
-                val limit = min(ChessEngine.timeLimitFor(player.level), left / 20) / speed
-                val since = now()
-                try {
-                    worker.execute {
-                        val move = ruler.chooseMove(position, player.level, limit.coerceAtLeast(20L))
-                        main.postDelayed({ if (mine == turn && move != null) moved(ChessRules.uci(move)) }, (450L / speed - (now() - since)).coerceAtLeast(0L))
-                    }
-                } catch (_: RejectedExecutionException) { }
-            }
+            Seat.Kind.REMOTE -> { }
+            Seat.Kind.PERSON -> if (helper.active) think(mine, Helper.LEVEL, min(Helper.TIME, left / 20), (calledAt + SUMMON - now()).coerceAtLeast(500L))
+            Seat.Kind.RULER -> think(mine, player.level, min(ChessEngine.timeLimitFor(player.level), left / 20) / speed, 450L / speed)
             Seat.Kind.ENGINE -> {
                 val engine = player.engine ?: return
                 val since = now()
@@ -125,6 +130,27 @@ internal class MatchView(
                 }
             }
         }
+    }
+
+    /** The built-in engine looks for a move, for LYRA or for SELENE; it is shown after [atLeast] at the earliest. */
+    private fun think(mine: Int, level: Int, limit: Long, atLeast: Long) {
+        val position = game.position.copyDeep()
+        val since = now()
+        try {
+            worker.execute {
+                val move = ruler.chooseMove(position, level, limit.coerceAtLeast(20L))
+                main.postDelayed({ if (mine == turn && move != null) moved(ChessRules.uci(move)) }, (atLeast - (now() - since)).coerceAtLeast(0L))
+            }
+        } catch (_: RejectedExecutionException) { }
+    }
+
+    private fun callHelper() {
+        if (person == null || helper.active || !began || game.end != null || !helper.call()) return
+        calledAt = now()
+        selected = -1; targets = emptyList()
+        Log.i(TAG, "help ${helper.left}")
+        sounds.play("unlock")
+        if (game.position.white == person) next()
     }
 
     private fun failed(side: Boolean, reason: String) {
@@ -151,7 +177,9 @@ internal class MatchView(
         Log.i(TAG, "move ${game.moves.size} $name")
         movedAt = time
         selected = -1; targets = emptyList(); info = ""
+        val helped = helper.active && seat(side).kind == Seat.Kind.PERSON
         announce(side, time)
+        if (helped && helper.played()) { releasedAt = time; Log.i(TAG, "help over") }
         if (game.end != null) ended() else next()
         return true
     }
@@ -163,6 +191,7 @@ internal class MatchView(
         val check = ChessRules.inCheck(game.position)
         val tactic = ChessTactics.name(move, game.position)
         val opening = Openings.find(game.moves)?.name.orEmpty()
+        val reward = if (person != null && opening.isNotEmpty() && opening != openingName) onOpening(opening) else 0
         val title = when {
             game.end != null -> null
             move.promotion != ' ' -> "PROMOTION"
@@ -173,7 +202,7 @@ internal class MatchView(
             else -> null
         }
         if (opening.isNotEmpty()) openingName = opening
-        if (title != null && !fast) banner = Banner(title, seat(side).title, time)
+        if (title != null && !fast) banner = Banner(title, if (reward > 0 && title == opening) "+$reward crowns" else "", time)
         when {
             check -> sounds.play("check")
             move.promotion != ' ' -> sounds.play("promotion")
@@ -181,10 +210,7 @@ internal class MatchView(
             game.captured != ' ' -> sounds.play("capture")
             else -> sounds.play("move")
         }
-        if (game.captured != ' ' && area.width() > 0) {
-            val (x, y) = centre(move.to)
-            effects.burst(x, y, area.width() / 8f, intArrayOf(GothicArt.GLOW, GothicArt.FLAME, GothicArt.IVORY), 16, Effects.Kind.SHARD)
-        }
+        hitAt = if (game.captured != ' ') move.to else -1
     }
 
     private fun flag(side: Boolean) {
@@ -199,10 +225,11 @@ internal class MatchView(
         js.stopAll()
         ruler.cancel()
         banner = null
+        helper.dismiss()
         val won = game.winner
         sounds.play(if (won == null) "draw" else if (watching || won == bottomWhite) "victory" else "defeat")
         Log.i(TAG, "end ${game.end} winner ${when (won) { true -> white.title; false -> black.title; null -> "none" }} after ${game.moves.size}")
-        onResult(game)
+        records = onResult(game)
         invalidate()
     }
 
@@ -300,6 +327,7 @@ internal class MatchView(
     private fun press(name: String) {
         sounds.play("click")
         when (name) {
+            HELPER -> callHelper()
             "RESIGN" -> askToLeave()
             "LEAVE" -> onLeave()
             "DRAW", "ACCEPT DRAW" -> offerDraw()
@@ -327,6 +355,7 @@ internal class MatchView(
                 val piece = game.position.board[square]
                 val own = piece != ' ' && piece.isUpperCase() == person
                 selected = if (own && square != selected) square else -1
+                selectedAt = now()
                 targets = if (selected >= 0) ChessRules.legal(game.position).filter { it.from == selected } else emptyList()
             }
         }
@@ -340,37 +369,39 @@ internal class MatchView(
         val time = now()
         checkClock(time)
         buttons.clear()
-        c.drawColor(GothicArt.INK)
-        val zoom = maxOf(w / hall.width, h / hall.height)
-        paint.alpha = 255
-        c.drawBitmap(hall, null, RectF(w / 2f - hall.width * zoom / 2f, 0f, w / 2f + hall.width * zoom / 2f, hall.height * zoom), paint)
-        val unit = min(w, h * .56f)
-        val side = min(w * .95f, h * .60f)
-        val bar = unit * .15f
-        val top = (h - side - bar * 2 - unit * .30f) * .45f + bar + unit * .03f
-        area.set((w - side) / 2f, top, (w + side) / 2f, top + side)
-        paint.style = Paint.Style.FILL
-        paint.color = 0xff2a0d08.toInt()
-        c.drawRoundRect(RectF(area.left - unit * .015f, area.top - unit * .015f, area.right + unit * .015f, area.bottom + unit * .015f), unit * .012f, unit * .012f, paint)
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = unit * .005f; paint.color = GothicArt.GOLD
-        c.drawRoundRect(RectF(area.left - unit * .013f, area.top - unit * .013f, area.right + unit * .013f, area.bottom + unit * .013f), unit * .012f, unit * .012f, paint)
-        paint.style = Paint.Style.FILL
-        sprites.board(c, area)
-        marks(c, time)
-        pieces(c, time)
-        effects.draw(c, time)
-        playerBar(c, !bottomWhite, RectF(area.left, area.top - bar - unit * .03f, area.right, area.top - unit * .03f), time)
-        playerBar(c, bottomWhite, RectF(area.left, area.bottom + unit * .03f, area.right, area.bottom + unit * .03f + bar), time)
-        val low = area.bottom + unit * .03f + bar
-        status(c, w, low + unit * .06f, unit)
-        controls(c, w, min(low + unit * .09f, h - unit * .16f), unit, time)
+        // Rival, board, player and buttons lie directly under each other, as wide as the screen allows.
+        val side = min(w, h * .62f)
+        val bar = side * .150f; val strip = side * .170f
+        val left = (w - side) / 2f
+        val top = ((h - side - bar * 2f - strip) * .42f).coerceAtLeast(0f)
+        area.set(left, top + bar, left + side, top + bar + side)
+        val below = RectF(left, area.bottom + bar, left + side, area.bottom + bar + strip)
+        show.hall(c, w, h)
+        board(c, side, time)
+        show.player(c, RectF(left, top, left + side, area.top), seat(!bottomWhite), game, !bottomWhite, time, blue = true, active = running(!bottomWhite))
+        show.player(c, RectF(left, area.bottom, left + side, below.top), seat(bottomWhite), game, bottomWhite, time, blue = false, active = running(bottomWhite))
+        controls(c, below, side, time)
+        status(c, w, below.bottom + side * .055f, side)
         val shown = banner
-        if (shown != null) if (time - shown.since > BANNER) banner = null else drawBanner(c, shown.title, shown.note, w, area.centerY(), side, (time - shown.since) / BANNER.toFloat())
-        if (!began && time - opened < VS_TIME) versus(c, w, h, unit, (time - opened) / VS_TIME.toFloat())
-        if (game.end != null) result(c, w, h, unit, time)
+        if (shown != null) if (time - shown.since > BANNER) banner = null else show.banner(c, shown.title, shown.note, w, area.centerY(), side, (time - shown.since) / BANNER.toFloat())
+        if (calledAt > 0L && time - calledAt < SUMMON) show.summon(c, w, h, (time - calledAt) / SUMMON.toFloat(), time)
+        if (releasedAt > 0L && time - releasedAt in SLIDE..SLIDE + 600L) show.flash(c, w, h, .55f * (1f - (time - releasedAt - SLIDE) / 600f))
+        if (!began && time - opened < VS_TIME) versus(c, w, h, side, time)
+        if (game.end != null) result(c, w, h, side, time)
         music(time)
-        val busy = !began || time - movedAt < SLIDE + 60 || banner != null || effects.active || game.end != null && time - endedAt < 5_000L
-        if (busy) postInvalidateOnAnimation() else if (game.end == null && !hidden) postInvalidateDelayed(if (game.clock.left(game.position.white, time) < 10_000L) 50L else 200L)
+        if (began && !told) tell()
+        val busy = !began || time - movedAt < RIPPLE + SLIDE + 60 || banner != null || effects.active || helper.active || selected >= 0 ||
+            time - calledAt < SUMMON || time - releasedAt < 1_000L || game.end != null
+        if (busy) postInvalidateOnAnimation() else if (!hidden) postInvalidateDelayed(if (game.clock.left(game.position.white, time) < 10_000L) 50L else 200L)
+    }
+
+    private fun running(side: Boolean) = began && game.end == null && game.position.white == side
+
+    /** Places of the buttons for the emulator check. */
+    private fun tell() {
+        told = true
+        val at = IntArray(2); getLocationOnScreen(at)
+        for ((name, r) in buttons) Log.i(TAG, "button $name ${at[0] + r.centerX().toInt()} ${at[1] + r.centerY().toInt()}")
     }
 
     private fun music(time: Long) {
@@ -378,23 +409,48 @@ internal class MatchView(
         val mine = game.clock.left(bottomWhite, time)
         val low = !watching && game.end == null && mine < 30_000L
         sounds.music(MatchMusicDirector.phase(game.moves.size, openingName.isNotEmpty(), ChessRules.inCheck(game.position), board.count { it != ' ' && it.lowercaseChar() != 'k' }, low, game.end != null))
-        sounds.clock(if (person != null && began && game.end == null && game.position.white == person) mine else null)
+        sounds.clock(if (person != null && running(person)) mine else null)
+    }
+
+    private fun board(c: Canvas, side: Float, time: Long) {
+        c.save()
+        c.clipRect(area.left, area.top - side * .1f, area.right, area.bottom + side * .02f)
+        sprites.board(c, area)
+        val cell = side / 8f
+        for (i in 0..7) {
+            art.label(c, "${if (bottomWhite) 8 - i else i + 1}", area.left + cell * .09f, area.top + (i + .20f) * cell, cell * .17f, 0xffb0402a.toInt())
+            art.label(c, "${'a' + if (bottomWhite) i else 7 - i}", area.left + (i + .91f) * cell, area.bottom - cell * .06f, cell * .17f, 0xffb0402a.toInt())
+        }
+        val spell = when {
+            helper.active -> ((time - calledAt) / SUMMON.toFloat() * 2f - .6f).coerceIn(0f, 1f)
+            releasedAt > 0L -> 1f - ((time - releasedAt - SLIDE) / 400f).coerceIn(0f, 1f)
+            else -> 0f
+        }
+        if (spell > 0f) show.grid(c, area, spell)
+        marks(c, time)
+        val age = time - movedAt - SLIDE
+        game.last?.let { if (age in 0..RIPPLE) { val (x, y) = centre(it.to); show.ripple(c, x, y, cell, age / RIPPLE.toFloat()) } }
+        pieces(c, time)
+        if (hitAt >= 0 && age in 0..RIPPLE) { val (x, y) = centre(hitAt); show.hexagons(c, x, y, cell, age / RIPPLE.toFloat(), cold = spell > 0f) }
+        c.restore()
+        if (spell > 0f) show.rain(c, area, spell, time)
+        effects.draw(c, time)
+        show.frame(c, area, spell, time)
     }
 
     private fun square(c: Canvas, square: Int, color: Int, alpha: Float) {
         val (x, y) = centre(square); val r = area.width() / 16f
+        paint.style = Paint.Style.FILL
         paint.color = withAlpha(color, alpha)
         c.drawRect(x - r, y - r, x + r, y + r, paint)
     }
 
-    /** Red squares are possible moves, blue ones the last move. */
+    /** Red squares are possible moves; the blue one is where the other side moved last. */
     private fun marks(c: Canvas, time: Long) {
-        game.last?.let { square(c, it.from, 0xff2f6fff.toInt(), .38f); square(c, it.to, 0xff2f6fff.toInt(), .55f) }
-        if (selected >= 0) square(c, selected, GothicArt.GLOW, .55f)
-        val glow = .50f + .12f * sin(time / 220f)
-        targets.forEach { square(c, it.to, 0xffff1e1e.toInt(), glow) }
-        if (targets.isNotEmpty()) postInvalidateDelayed(40L)
-        if (ChessRules.inCheck(game.position)) square(c, game.position.board.indexOf(if (game.position.white) 'K' else 'k'), 0xffff2a1a.toInt(), .7f)
+        game.last?.let { square(c, it.to, BLUE, if (!game.position.white == bottomWhite && !watching) .30f else .55f) }
+        val grow = easeOut((time - selectedAt) / 180f)
+        targets.forEach { square(c, it.to, RED, (.56f + .10f * sin(time / 240f)) * grow) }
+        if (ChessRules.inCheck(game.position)) square(c, game.position.board.indexOf(if (game.position.white) 'K' else 'k'), 0xffff2a1a.toInt(), .55f + .2f * sin(time / 200f))
     }
 
     private fun pieces(c: Canvas, time: Long) {
@@ -406,41 +462,21 @@ internal class MatchView(
             val shown = row * 8 + file
             val square = if (bottomWhite) shown else 63 - shown
             val piece = game.position.board[square]
-            if (piece == ' ' || last != null && slide < 1f && square == last.to) continue
+            if (piece == ' ' || square == selected || last != null && slide < 1f && square == last.to) continue
             val (x, y) = centre(square)
             sprites.piece(c, piece, x, y, size)
         }
         if (last != null && slide < 1f) {
             val (x0, y0) = centre(last.from); val (x1, y1) = centre(last.to)
-            sprites.piece(c, game.position.board[last.to], x0 + (x1 - x0) * slide, y0 + (y1 - y0) * slide - size * .18f * sin(slide * 3.14f), size, 1.08f)
+            // The taken piece stays until it is hit.
+            if (game.captured != ' ') sprites.piece(c, game.captured, x1, y1, size, alpha = 1f - slide * slide)
+            sprites.piece(c, game.position.board[last.to], x0 + (x1 - x0) * slide, y0 + (y1 - y0) * slide - size * .18f * sin(slide * 3.14f), size, 1f + .30f * sin(slide * 3.14f))
         }
-    }
-
-    private fun playerBar(c: Canvas, side: Boolean, r: RectF, time: Long) {
-        val player = seat(side)
-        val blue = side == bottomWhite
-        val active = began && game.end == null && game.position.white == side
-        val h = r.height()
-        paint.shader = LinearGradient(r.left, r.top, r.right, r.top, if (blue) intArrayOf(0xff0e2f63.toInt(), 0xff081631.toInt()) else intArrayOf(0xff64120f.toInt(), 0xff2c0808.toInt()), null, Shader.TileMode.CLAMP)
-        paint.alpha = 255
-        c.drawRoundRect(r, h * .16f, h * .16f, paint)
-        paint.shader = null
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = h * if (active) .045f else .02f
-        paint.color = if (active) GothicArt.GLOW else 0xff7a5a30.toInt()
-        c.drawRoundRect(r, h * .16f, h * .16f, paint)
-        paint.style = Paint.Style.FILL
-        paint.color = player.color
-        c.drawCircle(r.left + h * .55f, r.centerY(), h * .36f, paint)
-        sprites.piece(c, if (side) 'K' else 'k', r.left + h * .55f, r.centerY() - h * .02f, h * .70f)
-        val x = r.left + h * 1.05f
-        art.label(c, player.title, x, r.top + h * .46f, h * .34f, GothicArt.IVORY, r.width() - h * 3.3f, heading = true, left = true)
-        val captured = game.lost(!side)
-        art.label(c, "${player.rating}   \u2694 $captured", x, r.top + h * .82f, h * .25f, GothicArt.MUTED, r.width() - h * 3.3f, left = true)
-        val left = game.clock.left(side, time)
-        val box = RectF(r.right - h * 2.0f, r.top + h * .2f, r.right - h * .2f, r.bottom - h * .2f)
-        paint.color = if (left < 30_000L) 0xff8c1010.toInt() else 0xff0a0706.toInt()
-        c.drawRoundRect(box, h * .1f, h * .1f, paint)
-        art.label(c, ChessClock.text(left), box.centerX(), box.centerY() + h * .14f, h * .40f, if (active) GothicArt.GLOW else GothicArt.IVORY, box.width() * .9f, bold = true)
+        if (selected >= 0) {
+            // The chosen piece is lifted towards the player.
+            val (x, y) = centre(selected); val lift = easeOut((time - selectedAt) / 160f)
+            sprites.piece(c, game.position.board[selected], x, y - size * .06f * lift, size, 1f + .42f * lift)
+        }
     }
 
     private fun status(c: Canvas, w: Float, y: Float, unit: Float) {
@@ -449,91 +485,88 @@ internal class MatchView(
             game.end != null || !began -> ""
             quiet > OnlineSession.AWAY -> "Rival is not answering: ${(OnlineSession.GONE - quiet).coerceAtLeast(0L) / 1000} s"
             online?.rivalOfferedDraw == true && person != null -> "Your rival offers a draw"
+            helper.active -> if (game.position.white == person) "Selene plays for you" else "${seat(game.position.white).title} is thinking"
             info.isNotEmpty() -> "${seat(game.position.white).title}   $info"
             seat(game.position.white).kind == Seat.Kind.PERSON -> if (ChessRules.inCheck(game.position)) "You are in check" else "Your move"
             else -> "${seat(game.position.white).title} is thinking"
         }
-        art.label(c, text, w / 2f, y, unit * .034f, GothicArt.IVORY, w * .92f)
+        if (text.isNotEmpty()) art.label(c, text, w / 2f, y, unit * .034f, GothicArt.IVORY, w * .92f)
     }
 
-    private fun controls(c: Canvas, w: Float, y: Float, unit: Float, time: Long) {
+    private fun controls(c: Canvas, r: RectF, unit: Float, time: Long) {
+        show.strip(c, r)
         if (game.end != null || !began) return
         val names = ArrayList<String>()
         if (watching) { names.add(if (fast) "NORMAL SPEED" else "FAST"); names.add("LEAVE") } else {
             if (session != null && person != null) names.add(if (online?.rivalOfferedDraw == true) "ACCEPT DRAW" else "DRAW")
             names.add("RESIGN")
         }
-        row(c, names, w, y, unit, time)
-    }
-
-    private fun row(c: Canvas, names: List<String>, w: Float, y: Float, unit: Float, time: Long) {
-        val each = min(unit * .44f, w * .94f / names.size - unit * .02f)
-        var x = w / 2f - (each * names.size + unit * .02f * (names.size - 1)) / 2f
+        val h = r.height() * .70f; val y = r.centerY() - h / 2f; val gap = unit * .02f
+        var x = r.left + gap
+        if (person != null) {
+            val call = RectF(x, y, r.left + unit * .56f, y + h)
+            buttons[HELPER] = call
+            show.helper(c, call, HELPER, helper, pressed == HELPER, time)
+            x = call.right + gap
+        }
+        val each = (r.right - x) / names.size - gap
         for (name in names) {
-            val r = RectF(x, y, x + each, y + unit * .12f)
-            buttons[name] = r
-            art.button(c, r, name, unit, time, pressed = pressed == name, textSize = .034f, gems = false)
-            x += each + unit * .02f
+            val b = RectF(x, y, x + each, y + h)
+            buttons[name] = b
+            art.button(c, b, name, unit, time, pressed = pressed == name, textSize = .034f, gems = false)
+            x += each + gap
         }
     }
 
-    private fun drawBanner(c: Canvas, title: String, note: String, w: Float, y: Float, size: Float, t: Float) {
-        val show = easeOut(t / .16f) * (1f - ((t - .84f) / .16f).coerceIn(0f, 1f))
-        val fw = min(size * .96f, w) * (.72f + .28f * easeOut(t / .16f)); val fh = fw * .56f
-        paint.alpha = (show * 255).toInt()
-        c.drawBitmap(frame, null, RectF(w / 2f - fw / 2f, y - fh * .625f, w / 2f + fw / 2f, y + fh * .375f), paint)
-        paint.alpha = 255
-        art.label(c, title, w / 2f, y + fw * .012f, fw * .085f, withAlpha(GothicArt.GLOW, show), fw * .76f, heading = true, metal = show > .95f)
-        if (note.isNotEmpty()) art.label(c, note, w / 2f, y + fw * .078f, fw * .040f, withAlpha(GothicArt.IVORY, show), fw * .7f)
-    }
-
-    private fun shade(c: Canvas, w: Float, h: Float, alpha: Float) { paint.color = withAlpha(GothicArt.INK, alpha); c.drawRect(0f, 0f, w, h, paint) }
-
-    /** Both players slide in from the sides before the first move. */
-    private fun versus(c: Canvas, w: Float, h: Float, unit: Float, t: Float) {
-        val out = ((t - .86f) / .14f).coerceIn(0f, 1f)
-        shade(c, w, h, .88f * (1f - out))
-        val slide = (1f - easeOut(t / .28f) + out) * w
-        fun card(side: Boolean, y: Float, direction: Float) {
-            val player = seat(side); val r = RectF(w * .08f + slide * direction, y, w * .92f + slide * direction, y + unit * .30f)
-            paint.color = if (side == bottomWhite) 0xff0e2f63.toInt() else 0xff64120f.toInt()
-            c.drawRoundRect(r, unit * .03f, unit * .03f, paint)
-            sprites.piece(c, if (side) 'K' else 'k', r.left + unit * .15f, r.centerY(), unit * .24f)
-            art.label(c, player.title, r.left + unit * .30f, r.centerY(), unit * .066f, GothicArt.IVORY, r.width() - unit * .34f, heading = true, left = true)
-            art.label(c, "${player.rating}   ${if (side) "White" else "Black"}", r.left + unit * .30f, r.centerY() + unit * .07f, unit * .036f, GothicArt.MUTED, left = true)
+    /** Both players, before the first move. */
+    private fun versus(c: Canvas, w: Float, h: Float, unit: Float, time: Long) {
+        val t = (time - opened) / VS_TIME.toFloat()
+        val out = ((t - .88f) / .12f).coerceIn(0f, 1f)
+        show.stage(c, w, h, unit, 1f - out, time, blue = 1f)
+        val come = (1f - easeOut(t / .22f)) * unit * .3f
+        for (up in listOf(true, false)) {
+            val side = if (up) !bottomWhite else bottomWhite; val player = seat(side)
+            show.card(c, w, h, unit, up, side, player, player.rating, "", listOf("Streak" to "${player.streak}", "Wins against this rival" to "${player.beaten}"), if (up) -come else come, 1f - out, time)
         }
-        card(!bottomWhite, h / 2f - unit * .42f, -1f)
-        card(bottomWhite, h / 2f + unit * .12f, 1f)
-        val pop = easeOut((t - .2f) / .2f) * (1f - out)
-        if (pop > 0f) art.label(c, "VS", w / 2f, h / 2f + unit * .045f, unit * .13f * (1.6f - .6f * pop), withAlpha(GothicArt.GLOW, pop), heading = true, metal = pop > .95f)
+        val pop = easeOut((t - .12f) / .16f) * (1f - out)
+        if (pop > 0f) art.label(c, "VS", w / 2f, h / 2f + unit * .055f, unit * .16f * (1.8f - .8f * pop), withAlpha(0xffe8f2ff.toInt(), pop), heading = true)
     }
 
     private fun result(c: Canvas, w: Float, h: Float, unit: Float, time: Long) {
         val age = time - endedAt
+        val mate = game.end == ArenaGame.End.CHECKMATE
+        if (mate && age < 2_300L) {
+            val (x, y) = centre(game.position.board.indexOf(if (game.position.white) 'K' else 'k'))
+            show.checkmate(c, w, area, unit, x, y, age / 2_300f)
+        }
+        val since = age - if (mate) 1_900L else 500L
+        if (since < 0L) return
         val won = game.winner
-        if (game.end == ArenaGame.End.CHECKMATE && age < 1_500L) {
-            // A red streak runs across the board.
-            val t = age / 1_500f; val go = easeOut(t / .35f)
-            paint.shader = LinearGradient(0f, 0f, w, 0f, intArrayOf(0x00c0151f, 0xf0c0151f.toInt(), 0xf0ff4a3d.toInt(), 0x00c0151f), null, Shader.TileMode.CLAMP)
-            paint.alpha = 255
-            val y = area.centerY()
-            c.drawRect(-w * (1f - go), y - unit * .09f, w * go, y + unit * .09f, paint)
-            paint.shader = null
-            art.label(c, "CHECKMATE", w / 2f + w * (1f - go), y + unit * .04f, unit * .115f, GothicArt.IVORY, w * .92f, heading = true)
-            return
+        val good = won != null && (watching || won == bottomWhite)
+        val open = easeOut(since / 500f)
+        show.stage(c, w, h, unit, open, time, blue = (1f - (since - 900f) / 500f).coerceIn(0f, 1f))
+        for (up in listOf(true, false)) {
+            val side = if (up) !bottomWhite else bottomWhite; val player = seat(side)
+            val now = records[player.id]
+            // The rating counts up to its new value.
+            val change = (now?.rating ?: player.rating) - player.rating
+            val value = player.rating + (change * ((since - 900f) / 700f).coerceIn(0f, 1f)).toInt()
+            val rows = listOf("Win streak" to "${now?.streak ?: if (won == side) player.streak + 1 else 0}")
+            show.card(c, w, h, unit, up, side, player, value, if (now != null) "%+d".format(change) else "", rows, 0f, open, time)
         }
-        val good = watching || won == bottomWhite
-        if (won != null && good && age < 4_000L && !effects.active) {
-            val x = w * (.2f + .6f * ((age / 300L) % 5) / 4f); val y = h * (.18f + .1f * ((age / 170L) % 3))
-            effects.burst(x, y, unit * .09f, intArrayOf(GothicArt.GLOW, GothicArt.FLAME, 0xff5aa0ff.toInt(), GothicArt.IVORY), 60, Effects.Kind.STAR, speed = 6f, gravity = 3f)
-        }
-        shade(c, w, h, .66f * easeOut(age / 600f))
-        val title = when { won == null -> "DRAW"; watching -> "${seat(won).title} WINS"; good -> "VICTORY"; else -> "DEFEAT" }
-        drawBanner(c, title, game.end?.text.orEmpty(), w, h * .40f, unit * 1.02f, .3f)
+        if (good && since in 700L..3_200L && !effects.active)
+            effects.burst(w * (.25f + .5f * ((since / 260L) % 4) / 3f), h * .5f, unit * .10f, intArrayOf(GothicArt.GLOW, GothicArt.IVORY, 0xffffe9a8.toInt()), 46, Effects.Kind.STAR, speed = 6f, gravity = 2f)
         effects.draw(c, time)
-        if (failure.isNotEmpty()) art.label(c, failure, w / 2f, h * .58f, unit * .034f, GothicArt.IVORY, w * .92f)
-        else art.label(c, "${game.moves.size} half-moves", w / 2f, h * .58f, unit * .034f, GothicArt.MUTED)
-        if (online?.peerWantsRematch == true) art.label(c, "Your rival wants a rematch", w / 2f, h * .615f, unit * .036f, GothicArt.GLOW)
-        row(c, listOf(if (session != null) "REMATCH" else "PLAY AGAIN", "LEAVE"), w, h * .65f, unit, time)
+        val title = when { won == null -> "DRAW"; watching -> "${seat(won).title} WINS"; good -> "YOU WIN"; else -> "YOU LOSE" }
+        show.verdict(c, w, h, unit, title, easeOut((since - 900f) / 300f), good)
+        art.label(c, failure.ifEmpty { "${game.end?.text}, ${game.moves.size} half-moves" }, w / 2f, h / 2f + unit * .66f, unit * .034f, withAlpha(GothicArt.IVORY, open), w * .92f)
+        if (online?.peerWantsRematch == true) art.label(c, "Your rival wants a rematch", w / 2f, h / 2f + unit * .71f, unit * .036f, GothicArt.GLOW)
+        if (since < 900L) return
+        val each = unit * .43f; val y = h / 2f + unit * .74f
+        listOf(if (session != null) "REMATCH" else "PLAY AGAIN", "LEAVE").forEachIndexed { i, name ->
+            val r = RectF(w / 2f - each - unit * .01f + i * (each + unit * .02f), y, w / 2f - unit * .01f + i * (each + unit * .02f), y + unit * .13f)
+            buttons[name] = r
+            art.button(c, r, name, unit, time, active = i == 0, pressed = pressed == name, textSize = .038f, gems = false)
+        }
     }
 }

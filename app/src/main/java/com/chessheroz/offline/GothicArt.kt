@@ -551,7 +551,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
             boardBitmap = Bitmap.createBitmap(pixels + 1, pixels + 1, Bitmap.Config.ARGB_8888).also { bitmap ->
                 val canvas = Canvas(bitmap)
                 val random = Random(11)
-                for (i in 0..63) {
+                if (colors == PieceSprites.WOOD) pieces.board(canvas, RectF(0f, 0f, pixels.toFloat(), pixels.toFloat())) else for (i in 0..63) {
                     val light = (i / 8 + i % 8) % 2 == 0
                     val cell = size / 8f
                     square(canvas, i % 8 * cell, i / 8 * cell, cell, if (light) colors.first else colors.second, light)

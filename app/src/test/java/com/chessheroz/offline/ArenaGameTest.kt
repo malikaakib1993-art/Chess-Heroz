@@ -35,4 +35,21 @@ class ArenaGameTest {
         game.timeOver(false, 60_000L)
         assertEquals(true, game.winner); assertEquals(ArenaGame.End.TIME, game.end)
     }
+
+    @Test fun takenPiecesAreCountedByKindAndValue() {
+        val game = play("e2e4 d7d5 e4d5 d8d5 b1c3 d5a5")
+        assertEquals(1, game.taken(false)['p']); assertEquals(1, game.taken(true)['p']); assertEquals(0, game.taken(true)['q'])
+        assertEquals(1, game.points(false))
+        // A pawn that became a queen is not a taken pawn.
+        val promoted = play("a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 b8c6 b7a8q")
+        assertEquals(0, promoted.taken(true)['p']); assertEquals(mapOf('q' to 0, 'r' to 1, 'b' to 1, 'n' to 0, 'p' to 2), promoted.taken(false)); assertEquals(10, promoted.points(false))
+    }
+
+    @Test fun helperPlaysThreeMovesOnceInAMatch() {
+        val helper = Helper()
+        assertFalse(helper.active); assertTrue(helper.call()); assertTrue(helper.active)
+        assertFalse("not twice at the same time", helper.call())
+        assertFalse(helper.played()); assertFalse(helper.played()); assertTrue(helper.played())
+        assertFalse(helper.active); assertFalse("only once", helper.call()); assertEquals(0, helper.calls)
+    }
 }

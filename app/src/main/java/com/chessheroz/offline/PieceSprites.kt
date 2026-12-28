@@ -29,7 +29,7 @@ internal class PieceSprites(private val resources: Resources) {
             val c = Canvas(target)
             val fill = Paint()
             for (i in 0..63) {
-                fill.color = if ((i / 8 + i % 8) % 2 == 0) 0xff963a16.toInt() else 0xff4a140c.toInt()
+                fill.color = if ((i / 8 + i % 8) % 2 == 0) WOOD.first else WOOD.second
                 c.drawRect(i % 8 * square.toFloat(), i / 8 * square.toFloat(), (i % 8 + 1) * square.toFloat(), (i / 8 + 1) * square.toFloat(), fill)
             }
             BitmapFactory.decodeResource(resources, R.drawable.wood_grain)?.let { c.drawBitmap(it, null, Rect(0, 0, square * 8, square * 8), paint) }
@@ -50,5 +50,9 @@ internal class PieceSprites(private val resources: Resources) {
         paint.alpha = 255
     }
 
-    private companion object { const val FULL_HEIGHT = 448 }
+    companion object {
+        private const val FULL_HEIGHT = 448
+        /** Light and dark squares of the wooden board. */
+        val WOOD = 0xff963a16.toInt() to 0xff4a140c.toInt()
+    }
 }

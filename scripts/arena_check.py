@@ -29,6 +29,15 @@ def shot(name):
     with open(f'shots/{name}.png', 'wb') as f: subprocess.run(['adb', 'exec-out', 'screencap', '-p'], stdout=f, timeout=60)
 
 
+def film(name, seconds):
+    """Records the screen in the background; call the result to fetch the film."""
+    run = subprocess.Popen(['adb', 'shell', 'screenrecord', '--time-limit', str(seconds), '--size', '540x1200', f'/sdcard/{name}.mp4'])
+    time.sleep(1)
+    def fetch():
+        run.wait(60); time.sleep(1); adb('pull', f'/sdcard/{name}.mp4', f'shots/{name}.mp4')
+    return fetch
+
+
 def log():
     return adb('logcat', '-d', '-v', 'brief', '-s', 'Arena:I')
 
@@ -60,7 +69,7 @@ def nodes():
 
 def tap(label, index=0):
     for attempt in range(6):
-        hits = [n for n in nodes() if n[0] == label and int(n[4]) > int(n[2]) + 20]
+        hits = [n for n in nodes() if n[0].lower() == label.lower() and int(n[4]) > int(n[2]) + 20]
         if len(hits) > index:
             _, x0, y0, x1, y1 = hits[index]
             adb('shell', 'input', 'tap', str((int(x0) + int(x1)) // 2), str((int(y0) + int(y1)) // 2)); time.sleep(1.5); return True
@@ -73,13 +82,13 @@ def collect():
     errors += adb('logcat', '-d', '-s', 'AndroidRuntime:E', 'ActivityManager:E', 'chromium:E')
 
 
-def start(white='E0', black='LYRA1', me='E0'):
+def start(white='E0', black='LYRA1', me='E0', *extra):
     adb('shell', 'am', 'force-stop', APP)
     put('shared_prefs/chess_heroz_preferences.xml', f'''<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map><string name="arena_white">{white}</string><string name="arena_black">{black}</string><string name="arena_me">{me}</string><string name="arena_name">AAKIB</string></map>
 ''')
     collect(); adb('logcat', '-c')
-    print(adb('shell', 'am', 'start', '-W', '-n', f'{APP}/.ArenaActivity').strip().splitlines()[-2:]); time.sleep(4)
+    print(adb('shell', 'am', 'start', '-W', '-n', f'{APP}/.ArenaActivity', *extra).strip().splitlines()[-2:]); time.sleep(1 if extra else 4)
 
 
 os.makedirs('shots', exist_ok=True)
@@ -87,6 +96,25 @@ subprocess.run(['adb', 'install', '-r', 'app/build/outputs/apk/debug/app-debug.a
 print(adb('root').strip()); time.sleep(4); adb('wait-for-device')
 put('files/engines/E0.js', '//! EXAMPLE\n' + open('app/src/main/assets/engine/example.js').read())
 put('files/engines/E1.js', LOOP); put('files/engines/E2.js', SPY)
+
+# PLAY: nobody else is searching, so the computer steps in; then SELENE is called and the match resigned.
+start('E0', 'LYRA1', 'E0', '--ez', 'play', 'true'); time.sleep(2); shot('play-0-matching')
+check('the computer steps in', bool(wait(r'start (.*LYRA.*)', 60))); shot('play-1-versus')
+place = wait(r'button SELENE (\d+ \d+)', 40); shot('play-2-board')
+if place:
+    fetch = film('summon', 8)
+    adb('shell', 'input', 'tap', *place.split())
+    check('SELENE comes', bool(wait(r'help (3)', 15)))
+    fetch()
+    check('SELENE plays', bool(wait(r'move ([12]) ', 40))); time.sleep(1); shot('play-4-spell')
+    check('SELENE leaves after three moves', bool(wait(r'help (over)', 90))); time.sleep(2); shot('play-5-after')
+    adb('shell', 'input', 'tap', *place.split()); time.sleep(1)
+    check('she comes only once', len(re.findall(r'help 3', log())) == 1)
+    resign = wait(r'button RESIGN (\d+ \d+)', 5)
+    adb('shell', 'input', 'tap', *resign.split()); time.sleep(2)
+    if tap('Resign'):
+        check('resigning ends the match', wait(r'end (\w+) winner LYRA', 15) == 'RESIGNED'); time.sleep(4); shot('play-6-result')
+else: check('SELENE button is shown', False)
 
 start(); shot('menu')
 for index, (name, wanted) in enumerate((('example engine', 'Works'), ('endless loop is stopped', 'Does not work: No move after 10 seconds'), ('engine has no way out', 'Works'))):
@@ -103,6 +131,14 @@ if tap('Start match'):
     check('engine plays LYRA', bool(first))
     moves = wait(r'move (1[4-9]|2\d) ', 150); shot('match-later')
     check('the match goes on', bool(moves), f'half-move {moves}')
+
+# The shortest possible mate, to see how a match ends.
+put('files/engines/E3.js', '//! FOOL\nfunction chooseMove(game) { return ["f2f3", "g2g4"][game.moves.length / 2]; }\n')
+put('files/engines/E4.js', '//! MATE\nfunction chooseMove(game) { return ["e7e5", "d8h4"][(game.moves.length - 1) / 2]; }\n')
+start('E3', 'E4')
+if tap('Start match'):
+    wait(r'move (3) ', 60); fetch = film('mate', 12)
+    check('checkmate ends the match', wait(r'end (\w+) winner MATE', 30) == 'CHECKMATE'); fetch(); shot('mate-card')
 
 start('E1', 'E0')
 if tap('Start match'):

@@ -110,11 +110,12 @@ private class ChessView : View(AppContextHolder.context) {
         0xffd9a441.toInt() to 0xff3a2410.toInt(),
         0xff8d6bb8.toInt() to 0xff231733.toInt(),
         0xff2f9a6c.toInt() to 0xff0f2219.toInt(),
-        0xff9fb4c8.toInt() to 0xff16202c.toInt()
+        0xff9fb4c8.toInt() to 0xff16202c.toInt(),
+        PieceSprites.WOOD
     )
-    private val boardNames = listOf("CLASSIC", "SLATE", "FOREST", "CRIMSON", "ROYAL GOLD", "AMETHYST", "EMERALD", "FROST")
-    /** Price in crowns; the first four boards are free. */
-    private val boardPrices = listOf(0, 0, 0, 0, 100, 150, 200, 300)
+    private val boardNames = listOf("CLASSIC", "SLATE", "FOREST", "CRIMSON", "ROYAL GOLD", "AMETHYST", "EMERALD", "FROST", "WOOD")
+    /** Price in crowns; the first four boards and the wooden one are free. */
+    private val boardPrices = listOf(0, 0, 0, 0, 100, 150, 200, 300, 0)
     private var crowns = 0
     private val unlockedOpenings = LinkedHashSet<String>()
     private val ownedBoards = HashSet<Int>()
@@ -206,7 +207,7 @@ private class ChessView : View(AppContextHolder.context) {
     private fun title(id: String) = PlayerIds.title(id)
     private fun chosenOpponent() = opponent.ifEmpty { selectedAvatar }
     init {
-        boardTheme = preferences.getInt("board_theme", 3).coerceIn(0, boardPalettes.lastIndex)
+        boardTheme = preferences.getInt("board_theme", boardPalettes.lastIndex).coerceIn(0, boardPalettes.lastIndex)
         difficulty = preferences.getInt("difficulty", 1).coerceIn(0, 2)
         voiceAnnouncements = preferences.getBoolean("voice_announcements", true)
         soundEffects = preferences.getBoolean("sound_effects", true)
@@ -311,6 +312,9 @@ private class ChessView : View(AppContextHolder.context) {
         saveGame()
     }
     fun onShown() {
+        // Matches on the other screen can pay crowns and unlock openings.
+        crowns = preferences.getInt("crowns", crowns)
+        unlockedOpenings.addAll(preferences.getString("unlocked_openings", "").orEmpty().split("|").filter { it.isNotEmpty() })
         sounds.resume()
         visible = true
         if (screen == "BOARD" && !gameFinished) scheduleAiTurn()
@@ -1062,7 +1066,7 @@ private class ChessView : View(AppContextHolder.context) {
                         savePreferences()
                     }
                     when (name) {
-                        "PLAY NOW" -> startGame()
+                        "PLAY NOW" -> context.startActivity(Intent(context, ArenaActivity::class.java).putExtra(ArenaActivity.PLAY, true))
                         "ENGINE ARENA" -> context.startActivity(Intent(context, ArenaActivity::class.java))
                         "CONTINUE" -> { screen = "BOARD"; clock.setSpeed(if (watching) watchSpeed else 1, SystemClock.uptimeMillis()); scheduleAiTurn() }
                         "PRACTICE" -> screen = "PRACTICE"
