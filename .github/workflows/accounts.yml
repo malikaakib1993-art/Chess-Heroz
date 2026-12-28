@@ -8,6 +8,7 @@ on:
       - 'scripts/account_check.py'
       - 'firestore.rules'
       - 'firebase.json'
+      - 'app/src/main/assets/google-services.json'
       - 'app/build.gradle.kts'
       - 'app/src/main/AndroidManifest.xml'
       - 'app/src/main/java/com/chessheroz/offline/Accounts.kt'

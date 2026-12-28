@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - '.github/workflows/audio.yml'
+      - 'app/src/main/assets/google-services.json'
       - 'app/build.gradle.kts'
       - 'app/src/main/AndroidManifest.xml'
       - 'scripts/audio_check.sh'

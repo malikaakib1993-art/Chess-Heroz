@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "369875019859",
+    "project_id": "obsidiangambit-ffa29",
+    "storage_bucket": "obsidiangambit-ffa29.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:369875019859:android:c96b6b36e4e3055949fea6",
+        "android_client_info": {
+          "package_name": "com.obsidiangambit.chess"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "369875019859-kkfdr6m4nhf8thiv241pj6qg381crion.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.obsidiangambit.chess",
+            "certificate_hash": "92ea1767794f5ba5408bc3f0125ea59f4b081c2a"
+          }
+        },
+        {
+          "client_id": "369875019859-hjgccbq535lrrqcskvhu8at6frfe92ou.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCZ8NiRgKFuIuqiPbUYmJ3DpgtamVCBpQ4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "369875019859-hjgccbq535lrrqcskvhu8at6frfe92ou.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

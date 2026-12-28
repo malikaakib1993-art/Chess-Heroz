@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/arena.yml'
       - 'scripts/arena_check.py'
+      - 'app/src/main/assets/google-services.json'
       - 'app/build.gradle.kts'
       - 'app/src/main/AndroidManifest.xml'
       - 'app/src/main/assets/engine/**'
