@@ -75,8 +75,8 @@ class ArenaActivity : Activity() {
         menu()
     }
 
-    override fun onPause() { super.onPause(); match?.pause(); sounds.pause() }
-    override fun onResume() { super.onResume(); sounds.resume(); match?.resume() }
+    override fun onPause() { super.onPause(); main.removeCallbacks(pulse); match?.pause(); sounds.pause() }
+    override fun onResume() { super.onResume(); sounds.resume(); match?.resume(); if (session != null) main.post(pulse) }
 
     override fun onDestroy() {
         super.onDestroy()
