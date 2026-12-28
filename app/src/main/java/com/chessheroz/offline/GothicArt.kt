@@ -617,6 +617,13 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         p.color = withAlpha(0xff000000.toInt(), .58f)
         c.drawLine(outer.left + w * .006f, outer.bottom - w * .006f, outer.right - w * .006f, outer.bottom - w * .006f, p)
         c.drawLine(outer.right - w * .006f, outer.top + w * .006f, outer.right - w * .006f, outer.bottom - w * .006f, p)
+        p.style = Paint.Style.STROKE
+        // Two fine inset rails create a machined, layered frame.
+        p.strokeWidth = w * .0018f
+        p.color = withAlpha(0xffffd98a.toInt(), .58f)
+        c.drawRect(outer.left + m * .42f, outer.top + m * .42f, outer.right - m * .42f, outer.bottom - m * .42f, p)
+        p.color = withAlpha(0xff4b2815.toInt(), .92f)
+        c.drawRect(outer.left + m * .72f, outer.top + m * .72f, outer.right - m * .72f, outer.bottom - m * .72f, p)
         p.style = Paint.Style.FILL
         // Thorned gold corners
         for (sx in floatArrayOf(-1f, 1f)) for (sy in floatArrayOf(-1f, 1f)) {
@@ -633,6 +640,16 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         p.shader = null
         for (x in floatArrayOf(outer.left, outer.right)) { for (y in floatArrayOf(outer.top, outer.bottom)) gem(c, x, y, m * .62f); gem(c, x, outer.centerY(), m * .72f) }
         gem(c, outer.centerX(), outer.top, m * 1.0f); gem(c, outer.centerX(), outer.bottom, m * .8f)
+        // Small brass rivets punctuate the four corners and the middle of each rail.
+        p.color = withAlpha(0xffffd98a.toInt(), .82f)
+        for (sx in floatArrayOf(-1f, 1f)) for (sy in floatArrayOf(-1f, 1f)) {
+            val rx = if (sx < 0f) outer.left + m * .34f else outer.right - m * .34f
+            val ry = if (sy < 0f) outer.top + m * .34f else outer.bottom - m * .34f
+            c.drawCircle(rx, ry, m * .10f, p)
+            p.color = withAlpha(0xff4b2815.toInt(), .8f)
+            c.drawCircle(rx + m * .025f, ry + m * .025f, m * .035f, p)
+            p.color = withAlpha(0xffffd98a.toInt(), .82f)
+        }
     }
 
     fun square(c: Canvas, x: Float, y: Float, cell: Float, base: Int, light: Boolean) {
@@ -641,6 +658,16 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         p.alpha = 255; p.shader = LinearGradient(x, y, x + cell, y + cell, top, base, Shader.TileMode.CLAMP)
         c.drawRect(x, y, x + cell, y + cell, p)
         p.shader = null
+        // Fine opposing bevels make every square feel like a finished wood tile.
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = cell * .009f
+        p.color = withAlpha(0xffffe6b8.toInt(), if (light) .20f else .11f)
+        c.drawLine(x + cell * .025f, y + cell * .025f, x + cell * .975f, y + cell * .025f, p)
+        c.drawLine(x + cell * .025f, y + cell * .025f, x + cell * .025f, y + cell * .975f, p)
+        p.color = withAlpha(0xff090403.toInt(), if (light) .12f else .24f)
+        c.drawLine(x + cell * .025f, y + cell * .975f, x + cell * .975f, y + cell * .975f, p)
+        c.drawLine(x + cell * .975f, y + cell * .025f, x + cell * .975f, y + cell * .975f, p)
+        p.style = Paint.Style.FILL
     }
 
     private var boardBitmap: Bitmap? = null
@@ -663,6 +690,18 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
             }
         }
         boardBitmap?.let { c.drawBitmap(it, x, y, bitmapPaint) }
+        // Soft amber light falls across the centre of the mahogany playing surface.
+        p.style = Paint.Style.FILL
+        p.shader = RadialGradient(x + size * .48f, y + size * .43f, size * .72f,
+            intArrayOf(withAlpha(0xffffd08a.toInt(), .075f), withAlpha(0xffffa34a.toInt(), .025f), 0x00000000),
+            floatArrayOf(0f, .58f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(x, y, x + size, y + size, p)
+        p.shader = null
+        // A restrained edge vignette gives the board a little more visual depth.
+        p.shader = LinearGradient(x, y, x + size, y + size,
+            withAlpha(0xff120704.toInt(), .13f), 0x00000000, Shader.TileMode.CLAMP)
+        c.drawRect(x, y, x + size, y + size, p)
+        p.shader = null
     }
 
     /** Fine marble cracks and a bevel; kept inside the square. */
@@ -682,6 +721,16 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
                     x + (start + drift * .35f) * cell, y + .97f * cell)
             }, p)
         }
+        // Short cross-grain glints keep the timber from reading as a flat striped texture.
+        repeat(3) {
+            val yy = .18f + random.nextFloat() * .66f
+            val xx = .10f + random.nextFloat() * .42f
+            val length = .12f + random.nextFloat() * .24f
+            p.strokeWidth = cell * .003f
+            p.color = withAlpha(if (light) 0xffffe6bd.toInt() else 0xffffc17b.toInt(), .07f)
+            c.drawLine(x + xx * cell, y + yy * cell,
+                x + (xx + length) * cell, y + (yy + .006f) * cell, p)
+        }
         // Occasional darker grain gives each square a natural, restrained timber variation.
         repeat(2) {
             val start = .12f + random.nextFloat() * .76f
@@ -693,6 +742,16 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
                     x + (start - .018f) * cell, y + .70f * cell,
                     x + start * cell, y + .92f * cell)
             }, p)
+        }
+        // Tiny paired grain arcs suggest natural knots without cluttering the squares.
+        if (random.nextFloat() > .58f) {
+            val kx = x + (.25f + random.nextFloat() * .5f) * cell
+            val ky = y + (.25f + random.nextFloat() * .5f) * cell
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = cell * .0025f
+            p.color = withAlpha(if (light) 0xff80502f.toInt() else 0xffffc27c.toInt(), .10f)
+            c.drawOval(kx - cell * .055f, ky - cell * .025f, kx + cell * .055f, ky + cell * .025f, p)
+            c.drawOval(kx - cell * .035f, ky - cell * .014f, kx + cell * .035f, ky + cell * .014f, p)
         }
         p.strokeWidth = cell * .012f; p.color = if (light) 0x40ffc0a0 else 0x33b05a40
         c.drawRect(x + cell * .01f, y + cell * .01f, x + cell * .99f, y + cell * .99f, p)
