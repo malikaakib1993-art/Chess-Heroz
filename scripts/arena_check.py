@@ -93,6 +93,8 @@ def start(white='E0', black='LYRA1', me='E0', *extra):
 
 
 os.makedirs('shots', exist_ok=True)
+# A stuck launcher of the emulator must not put its message over the game.
+adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')
 subprocess.run(['adb', 'install', '-r', 'app/build/outputs/apk/debug/app-debug.apk'], check=True)
 print(adb('root').strip()); time.sleep(4); adb('wait-for-device')
 put('files/engines/E0.js', '//! EXAMPLE\n' + open('app/src/main/assets/engine/example.js').read())
@@ -229,5 +231,5 @@ finish(partner, 'partner finished without an error')
 
 collect()
 open('shots/errors.txt', 'w').write(errors); open('shots/arena.txt', 'w').write(log())
-check('no crash', not re.search(r'FATAL|ANR in', errors))
+check('no crash', not re.search(rf'FATAL|ANR in {APP}', errors))
 sys.exit(1 if failed else 0)

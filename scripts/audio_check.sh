@@ -31,6 +31,8 @@ XML
   sleep 6
   adb shell input tap $((w / 2)) $((h * 69 / 100))   # CONTINUE GAME
 }
+# A stuck launcher of the emulator must not put its message over the game.
+adb shell settings put global hide_error_dialogs 1
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell setprop log.tag.GameMusic DEBUG
 read -r w h < <(adb shell wm size | tail -1 | sed 's/.*: //; s/x/ /')
