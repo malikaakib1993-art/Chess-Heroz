@@ -64,6 +64,9 @@ internal class MatchArt(private val resources: Resources, private val art: Gothi
     /** Name, rating, clock and taken pieces of one player; the rival is blue, the player red. */
     fun player(c: Canvas, r: RectF, player: Seat, game: ArenaGame, white: Boolean, time: Long, blue: Boolean, active: Boolean) {
         val h = r.height(); val w = r.width()
+        // Player names, ratings and clock remain confined to their own animated bar.
+        c.save()
+        c.clipRect(r)
         val strong = if (blue) 0xff1257b8.toInt() else 0xffb0141c.toInt(); val dark = if (blue) 0xff071327.toInt() else 0xff270708.toInt()
         val bright = if (blue) 0xff6fc0ff.toInt() else 0xffff7a70.toInt()
         blend(LinearGradient(r.left, r.top, r.left, r.bottom, 0xff17130f.toInt(), 0xff060505.toInt(), Shader.TileMode.CLAMP))
@@ -94,6 +97,7 @@ internal class MatchArt(private val resources: Resources, private val art: Gothi
         }
         box.set(r.right - step * .98f, y - h * .17f, r.right - step * .14f, y + h * .19f); fill(strong); c.drawRoundRect(box, h * .04f, h * .04f, p)
         art.label(c, "${game.points(!white)}", box.centerX(), y + h * .10f, h * .25f, WHITE, box.width() * .9f, bold = true)
+        c.restore()
     }
 
     fun strip(c: Canvas, r: RectF) {
