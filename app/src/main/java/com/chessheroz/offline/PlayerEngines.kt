@@ -49,10 +49,10 @@ internal object PlayerEngines {
             try {
                 folder.mkdirs()
                 val counter = File(folder, ".next-id")
-                val next = counter.takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull()
-                    ?: (folder.listFiles().orEmpty().mapNotNull { file ->
-                        Regex("^E(\\d{1,6})\\.js$").matchEntire(file.name)?.groupValues?.get(1)?.toIntOrNull()
-                    }.maxOrNull()?.plus(1) ?: 0)
+                val nextOnDisk = folder.listFiles().orEmpty().mapNotNull { file ->
+                    Regex("^E(\\d{1,6})\\.js$").matchEntire(file.name)?.groupValues?.get(1)?.toIntOrNull()
+                }.maxOrNull()?.plus(1) ?: 0
+                val next = maxOf(counter.takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull() ?: 0, nextOnDisk)
                 if (next !in 0..999_999) return null
                 counter.writeText((next + 1).toString())
                 "E$next"
