@@ -34,6 +34,14 @@ XML
 # A stuck launcher of the emulator must not put its message over the game.
 adb shell settings put global hide_error_dialogs 1
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+# The first start asks how to play; this check goes on as a guest.
+as_guest() {
+  adb shell am force-stop $APP
+  echo '<map><boolean name="guest" value="true" /></map>' > /tmp/account.xml
+  adb push /tmp/account.xml /data/local/tmp/account.xml >/dev/null; adb shell chmod 644 /data/local/tmp/account.xml
+  adb shell "run-as $APP sh -c 'mkdir -p shared_prefs; cp /data/local/tmp/account.xml shared_prefs/account.xml'"
+}
+as_guest
 adb shell setprop log.tag.GameMusic DEBUG
 read -r w h < <(adb shell wm size | tail -1 | sed 's/.*: //; s/x/ /')
 

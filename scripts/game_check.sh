@@ -4,10 +4,23 @@ set -uo pipefail
 APP=com.obsidiangambit.chess
 PREFS=chess_heroz_preferences.xml
 failed=0
+login_failed=""
 mkdir -p shots
 # A stuck launcher of the emulator must not put its message over the game.
 adb shell settings put global hide_error_dialogs 1
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+# The first start asks how to play; this check goes on as a guest.
+as_guest() {
+  adb shell am force-stop $APP
+  echo '<map><boolean name="guest" value="true" /></map>' > /tmp/account.xml
+  adb push /tmp/account.xml /data/local/tmp/account.xml >/dev/null; adb shell chmod 644 /data/local/tmp/account.xml
+  adb shell "run-as $APP sh -c 'mkdir -p shared_prefs; cp /data/local/tmp/account.xml shared_prefs/account.xml'"
+}
+adb shell am start -W -n $APP/com.chessheroz.offline.MainActivity >/dev/null; sleep 8
+adb exec-out screencap -p > shots/login.png
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb shell cat /sdcard/ui.xml > /tmp/ui.xml
+if grep -q 'Continue with Google' /tmp/ui.xml && grep -q 'Play as guest' /tmp/ui.xml; then echo "The first start offers Google and guest"; else echo "FAILED: no login screen at the first start"; login_failed=1; fi
+as_guest
 adb logcat -c
 cat > "/tmp/$PREFS" <<'XML'
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
@@ -42,4 +55,5 @@ adb exec-out screencap -p > shots/play.png
 if adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q ArenaActivity; then echo "PLAY opens the match screen"; else echo "FAILED: PLAY does not open the match screen"; failed=1; fi
 adb logcat -d -s AndroidRuntime:E ActivityManager:E | tee shots/errors.txt | tail -20
 grep -qE "FATAL|ANR in $APP" shots/errors.txt && failed=1
+[ -z "$login_failed" ] || failed=1
 exit $failed
