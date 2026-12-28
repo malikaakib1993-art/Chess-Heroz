@@ -42,12 +42,27 @@ internal object PlayerEngines {
     /** Stores a new engine, or a new version of [id]; returns its id, or null if it cannot be stored. */
     fun save(folder: File, id: String?, title: String, code: String): String? {
         if (id == null && all.size >= MAX_ENGINES || code.length > MAX_CODE) return null
-        val name = id ?: "E${(all.maxOfOrNull { number(it.id) } ?: -1) + 1}"
+        val name = if (id != null) {
+            if (!id.matches(Regex("E\\d{1,6}")) || find(id) == null) return null
+            id
+        } else {
+            try {
+                folder.mkdirs()
+                val counter = File(folder, ".next-id")
+                val next = counter.takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull()
+                    ?: (folder.listFiles().orEmpty().mapNotNull { file ->
+                        Regex("^E(\\d{1,6})\\.js$").matchEntire(file.name)?.groupValues?.get(1)?.toIntOrNull()
+                    }.maxOrNull()?.plus(1) ?: 0)
+                if (next !in 0..999_999) return null
+                counter.writeText((next + 1).toString())
+                "E$next"
+            } catch (_: IOException) { return null }
+        }
         try {
             folder.mkdirs()
             val draft = File(folder, "$name.tmp")
             draft.writeText("//! ${cleanTitle(title)}\n$code")
-            if (!draft.renameTo(File(folder, "$name.js"))) return null
+            if (!draft.renameTo(File(folder, "$name.js"))) { draft.delete(); return null }
         } catch (_: IOException) { return null }
         load(folder)
         return name
