@@ -554,11 +554,11 @@ internal class MatchView(
             val rows = listOf("Win streak" to "${now?.streak ?: if (won == side) player.streak + 1 else 0}")
             show.card(c, w, h, unit, up, side, player, value, if (now != null) "%+d".format(change) else "", rows, 0f, open, time)
         }
-        val title = when { won == null -> "DRAW"; watching -> "${seat(won).title} WINS"; good -> "YOU WIN"; else -> "YOU LOSE" }
-        show.verdict(c, w, h, unit, title, easeOut((since - 900f) / 300f), good)
         if (good && since in 700L..3_200L && !effects.active)
             effects.burst(w * (.25f + .5f * ((since / 260L) % 4) / 3f), h * .5f, unit * .10f, intArrayOf(GothicArt.GLOW, GothicArt.IVORY, 0xffffe9a8.toInt()), 46, Effects.Kind.STAR, speed = 6f, gravity = 2f)
         effects.draw(c, time)
+        val title = when { won == null -> "DRAW"; watching -> "${seat(won).title} WINS"; good -> "YOU WIN"; else -> "YOU LOSE" }
+        show.verdict(c, w, h, unit, title, easeOut((since - 900f) / 300f), good)
         art.label(c, failure.ifEmpty { "${game.end?.text}, ${game.moves.size} half-moves" }, w / 2f, h / 2f + unit * .66f, unit * .034f, withAlpha(GothicArt.IVORY, open), w * .92f)
         if (online?.peerWantsRematch == true) art.label(c, "Your rival wants a rematch", w / 2f, h / 2f + unit * .71f, unit * .036f, GothicArt.GLOW)
         if (since < 900L) return

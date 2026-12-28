@@ -143,9 +143,9 @@ internal class MatchArt(private val resources: Resources, private val art: Gothi
         val fly = ((t - .24f) / .76f).coerceIn(0f, 1f)
         if (fly > 0f) for (i in 0 until 34) {
             val size = w * (.030f + .050f * chance(i, 1)); val turn = chance(i, 2) * 2f * PI.toFloat()
-            val x = w / 2f + cos(turn) * w * (.08f + .85f * fly * (.4f + .6f * chance(i, 3))) + sin(time / 500f + i) * w * .02f
-            val y = h * .45f + sin(turn) * h * .45f * fly * (.4f + .6f * chance(i, 4)) + h * .16f * fly * fly
-            petal(c, x, y, size, chance(i, 5) * 360f + fly * 260f * (chance(i, 6) - .5f) * 2f, (1f - fly) * .95f)
+            val x = w / 2f + cos(turn) * w * (.16f + .28f * chance(i, 7) + .55f * fly * (.4f + .6f * chance(i, 3))) + sin(time / 500f + i) * w * .02f
+            val y = h * .45f + sin(turn) * h * (.10f + .20f * chance(i, 8) + .25f * fly * (.4f + .6f * chance(i, 4))) + h * .16f * fly * fly
+            petal(c, x, y, size, chance(i, 5) * 360f + fly * 260f * (chance(i, 6) - .5f) * 2f, min(1f, fly * 6f) * (1f - fly) * .95f)
         }
     }
 
@@ -234,7 +234,7 @@ internal class MatchArt(private val resources: Resources, private val art: Gothi
         for (layer in 0..2) {
             val hh = half * (1f - layer * .28f)
             blend(LinearGradient(0f, 0f, w, 0f, intArrayOf(0x00d0101a, withAlpha(0xffd0101a.toInt(), .75f * out), withAlpha(0xffff3b30.toInt(), .95f * out), withAlpha(0xffd0101a.toInt(), .75f * out), 0x00d0101a), null, Shader.TileMode.CLAMP))
-            box.set(w / 2f - w * .62f * run, cy - hh, w / 2f + w * .62f * run, cy + hh); c.drawOval(box, p)
+            box.set(w / 2f - w * (.30f + .32f * run), cy - hh * run, w / 2f + w * (.30f + .32f * run), cy + hh * run); c.drawOval(box, p)
         }
         art.label(c, "CHECKMATE", w / 2f, cy + unit * .030f, unit * (.12f - .035f * run), withAlpha(WHITE, run * out), w * .9f, heading = true)
     }
