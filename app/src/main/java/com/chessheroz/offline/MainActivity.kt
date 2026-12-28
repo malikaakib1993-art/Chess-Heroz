@@ -106,7 +106,7 @@ private class ChessView : View(AppContextHolder.context) {
     private var collectionTab = "BOARDS"
     private var selectedAvatar = GothicArt.QUEEN
     private val boardPalettes = listOf(
-        0xffe5cfaa.toInt() to 0xff654638.toInt(),
+        0xffbd8958.toInt() to 0xff321711.toInt(),
         0xffd7dce5.toInt() to 0xff53657a.toInt(),
         0xffd8c8a0.toInt() to 0xff42634e.toInt(),
         0xffa31420.toInt() to 0xff1b1415.toInt(),
