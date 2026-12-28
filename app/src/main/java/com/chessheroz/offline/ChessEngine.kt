@@ -156,8 +156,12 @@ internal class ChessEngine {
         val slot = (board.key and (TABLE - 1).toLong()).toInt()
         // Mate scores are kept relative to the position, not to the start of the search.
         val fixed = if (score > MATE - MAX_PLY) score + ply else if (score < -MATE + MAX_PLY) score - ply else score
-        tableKeys[slot] = board.key
-        tableData[slot] = (fixed + INFINITE).toLong() or (move.toLong() shl 24) or (bound.toLong() shl 40) or (depth.toLong() shl 44)
+        val oldDepth = if (tableKeys[slot] == board.key) (tableData[slot] shr 44).toInt() else -1
+        // Keep a deeper entry for the same position; replace collisions and equally deep entries.
+        if (tableKeys[slot] != board.key || depth >= oldDepth || bound == EXACT) {
+            tableKeys[slot] = board.key
+            tableData[slot] = (fixed + INFINITE).toLong() or (move.toLong() shl 24) or (bound.toLong() shl 40) or (depth.toLong() shl 44)
+        }
     }
 
     /** Rates the moves for searching the most promising first. */
@@ -254,12 +258,15 @@ internal class ChessEngine {
         var best = -INFINITE
         var bestMove = 0
         var played = 0
+        val quietTried = IntArray(MAX_MOVES)
+        var quietTriedCount = 0
         for (i in 0 until count) {
             val move = pick(i, count, ply)
             val calm = board.squares[SearchBoard.target(move)] == ' ' && move < 4096
             board.make(move)
             if (board.illegal()) { board.unmake(move); continue }
             played++
+            if (calm) quietTried[quietTriedCount++] = move
             var score: Int
             if (played == 1) score = -search(depth - 1, -beta, -alpha, ply + 1, false)
             else {
@@ -277,6 +284,12 @@ internal class ChessEngine {
                     if (killers[ply][0] != move) { killers[ply][1] = killers[ply][0]; killers[ply][0] = move }
                     val index = (if (board.white) 0 else 4096) + SearchBoard.origin(move) * 64 + SearchBoard.target(move)
                     history[index] = minOf(history[index] + depth * depth, 800_000)
+                    for (q in 0 until quietTriedCount) {
+                        val failed = quietTried[q]
+                        if (failed == move) continue
+                        val failedIndex = (if (board.white) 0 else 4096) + SearchBoard.origin(failed) * 64 + SearchBoard.target(failed)
+                        history[failedIndex] = maxOf(0, history[failedIndex] - depth * depth)
+                    }
                 }
                 break
             }
@@ -291,7 +304,36 @@ internal class ChessEngine {
      * When time runs out, the best move found so far is returned: the previous
      * iteration's best move is searched first, so a partial iteration is still usable.
      */
+    /** Searches the root with PVS and returns only after every legal root move is resolved. */
+    private fun searchRoot(order: List<Int>, depth: Int, alphaStart: Int, beta: Int): Pair<Int, Int> {
+        var alpha = alphaStart
+        var bestScore = -INFINITE
+        var bestMove = order.first()
+        for (i in order.indices) {
+            checkStopped()
+            val move = order[i]
+            board.make(move)
+            val score = if (i == 0) {
+                -search(depth - 1, -beta, -alpha, 1, false)
+            } else {
+                var value = -search(depth - 1, -alpha - 1, -alpha, 1, false)
+                if (value > alpha && value < beta) value = -search(depth - 1, -beta, -alpha, 1, false)
+                value
+            }
+            board.unmake(move)
+            if (score > bestScore) { bestScore = score; bestMove = move }
+            if (score > alpha) alpha = score
+            if (alpha >= beta) break
+        }
+        return bestScore to bestMove
+    }
+
+    /**
+     * Iterative deepening with aspiration windows. A completed iteration is always retained;
+     * a timed-out iteration cannot replace the last fully searched best move.
+     */
     fun chooseMove(s: Position, difficulty: Int, timeLimitMs: Long = timeLimitFor(difficulty)): Move? {
+        cancelled = false
         val legal = ChessRules.legal(s)
         if (legal.isEmpty()) return null
         val limit = timeLimitMs.coerceIn(0L, 60_000L) * 1_000_000L
@@ -307,26 +349,41 @@ internal class ChessEngine {
         val ranking = order.indices.sortedByDescending { scores[it] }.map { order[it] }
         order.clear(); order.addAll(ranking)
         var best = order[0]
+        var previousScore = 0
         try {
             for (depth in 1..depthFor(difficulty)) {
                 checkStopped()
-                var alpha = -INFINITE
-                for ((i, move) in order.withIndex()) {
-                    board.make(move)
-                    var score: Int
-                    if (i == 0) score = -search(depth - 1, -INFINITE, INFINITE, 1, false)
-                    else {
-                        score = -search(depth - 1, -alpha - 1, -alpha, 1, false)
-                        if (score > alpha) score = -search(depth - 1, -INFINITE, -alpha, 1, false)
+                var window = if (depth >= 4) 40 else INFINITE
+                var alpha = if (window == INFINITE) -INFINITE else maxOf(-INFINITE, previousScore - window)
+                var beta = if (window == INFINITE) INFINITE else minOf(INFINITE, previousScore + window)
+                var iterationBest = best
+                var iterationScore = -INFINITE
+                while (true) {
+                    val (score, move) = searchRoot(order, depth, alpha, beta)
+                    iterationBest = move
+                    iterationScore = score
+                    if (score <= alpha && alpha > -INFINITE) {
+                        window = (window * 2).coerceAtMost(INFINITE)
+                        alpha = maxOf(-INFINITE, score - window)
+                        beta = minOf(INFINITE, score + window / 2)
+                        continue
                     }
-                    board.unmake(move)
-                    if (score > alpha) { alpha = score; best = move }
+                    if (score >= beta && beta < INFINITE) {
+                        window = (window * 2).coerceAtMost(INFINITE)
+                        alpha = maxOf(-INFINITE, score - window / 2)
+                        beta = minOf(INFINITE, score + window)
+                        continue
+                    }
+                    break
                 }
+                best = iterationBest
+                previousScore = iterationScore
                 completedDepth = depth
                 order.remove(best); order.add(0, best)
-                // A forced mate is found, or the next round would hardly finish in time.
-                if (alpha > MATE - MAX_PLY && MATE - alpha <= depth || alpha < -MATE + MAX_PLY && depth > 6) break
-                if (difficulty >= 2 && System.nanoTime() - began > limit / 2) break
+                // Reserve a small safety margin for returning to the Android game thread.
+                if (System.nanoTime() - began > limit * 9 / 10) break
+                if (iterationScore > MATE - MAX_PLY && MATE - iterationScore <= depth ||
+                    iterationScore < -MATE + MAX_PLY && depth > 6) break
             }
         } catch (_: SearchStopped) { }
         return SearchBoard.decode(best)
