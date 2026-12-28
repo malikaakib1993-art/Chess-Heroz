@@ -1,8 +1,13 @@
 package com.chessheroz.offline
 
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -12,18 +17,28 @@ import org.junit.Test
  * workflow: ARENA_ROOM names the file for the room code.
  */
 class OnlinePartnerTest {
+    private fun dial(host: String, port: Int): Socket {
+        val socket = SSLSocketFactory.getDefault().createSocket() as SSLSocket
+        socket.connect(InetSocketAddress(host, port), 8_000)
+        socket.soTimeout = 8_000
+        socket.sslParameters = socket.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS"; serverNames = listOf(SNIHostName(host)) }
+        socket.startHandshake()
+        return socket
+    }
+
     @Test fun hostsARoomAndPlaysTheApp() {
         val file = System.getenv("ARENA_ROOM")
         assumeTrue(file != null)
         val heard = LinkedBlockingQueue<Pair<String, ByteArray>>()
-        val link = OnlineLink(null, { topic, data -> heard.add(topic to data) }, {})
+        // The default name check of a desktop Java refuses everything, so the check is part of the handshake here.
+        val link = OnlineLink(null, { topic, data -> heard.add(topic to data) }, {}) { host, port -> dial(host, port) }
         val session = OnlineSession(Profile("PARTNER", true, 1600), link, null, false)
         val engine = ChessEngine()
         fun now() = System.nanoTime() / 1_000_000
-        val began = now(); var ticked = 0L; var written = false; var ended = false
+        val began = now(); var ticked = 0L; var written = false; var told = ""; var ended = false
         val wanted = 24
         while (!ended && now() - began < 420_000L) {
-            if (now() - ticked >= 1_000L) { ticked = now(); session.tick(now()) }
+            if (now() - ticked >= 1_000L) { ticked = now(); session.tick(now()); if (link.trouble != told) { told = link.trouble; println("Trouble: $told") } }
             val match = session.match
             if (match != null && !written) { written = true; File(file!!).writeText(session.code); println("Room ${session.code} on server ${link.server}") }
             val (topic, data) = heard.poll(100, TimeUnit.MILLISECONDS) ?: Pair("", ByteArray(0))

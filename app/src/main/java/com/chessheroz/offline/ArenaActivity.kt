@@ -42,6 +42,7 @@ class ArenaActivity : Activity() {
     private lateinit var root: FrameLayout
     private var match: MatchView? = null
     private var session: OnlineSession? = null
+    private var link: OnlineLink? = null
     private var me = YOU
     private var again: () -> Unit = {}
     private var back: () -> Unit = { finish() }
@@ -363,9 +364,10 @@ class ArenaActivity : Activity() {
         var open: OnlineSession? = null
         val link = OnlineLink(code?.let { RoomCode.server(it) } ?: if (quick) 0 else null,
             { topic, data -> main.post { val now = SystemClock.elapsedRealtime(); val current = open; if (current != null && session === current) current.receive(topic, data, now).forEach { heard(it) } } },
-            { main.post { showWaiting() } })
+            { main.post { link?.let { Log.i(MatchView.TAG, if (it.connected) "online server ${it.server}" else "offline ${it.trouble}") }; showWaiting() } })
         open = OnlineSession(Profile(player.title, player.kind == Seat.Kind.ENGINE, player.rating), link, code, quick)
         session = open
+        this.link = link
         again = { val current = session; if (current?.match?.rematch() == true) started() ; current?.sync() }
         page(if (quick) "Now matching" else "Room", { leave() }) {
             val knight = ImageView(context).apply {
@@ -386,13 +388,14 @@ class ArenaActivity : Activity() {
         view.text = when {
             open.full -> "This room is already taken."
             open.match?.peer != null -> "Rival found."
+            link?.connected == false && link?.trouble?.isNotEmpty() == true -> "No connection to the match server. Trying again. Check your internet."
             open.searching -> "Looking for a rival"
             open.code.isNotEmpty() && open.match != null -> "Room code\n${open.code}\n\nGive it to your friend. The match starts when both are here."
             else -> "Connecting"
         }
     }
 
-    private fun closeSession() { main.removeCallbacks(pulse); session?.close(); session = null }
+    private fun closeSession() { main.removeCallbacks(pulse); session?.close(); session = null; link = null }
 
     private fun heard(event: OnlineMatch.Event) {
         if (event.kind == OnlineMatch.Kind.STARTED) started() else match?.remote(event)

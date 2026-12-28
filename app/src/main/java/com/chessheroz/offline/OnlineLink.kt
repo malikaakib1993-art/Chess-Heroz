@@ -49,14 +49,19 @@ internal class OnlineLink(
     @Volatile override var server = fixed ?: 0
         private set
 
+    /** Why the last attempt failed, or empty while the connection is fine. */
+    @Volatile var trouble = ""
+        private set
+
     init { Thread(::run, "online-read").apply { isDaemon = true }.start() }
 
     private fun run() {
         var attempt = 0
         while (!closed) {
             server = fixed ?: attempt % servers.size
-            try { session(servers[server]) { attempt = 0 } } catch (_: IOException) { } catch (_: RuntimeException) { }
-            if (connected) { connected = false; onChange() }
+            try { session(servers[server]) { attempt = 0; trouble = "" } } catch (e: IOException) { trouble = "${servers[server].first}: $e" } catch (e: RuntimeException) { trouble = "${servers[server].first}: $e" }
+            connected = false
+            if (!closed) onChange()
             try { socket?.close() } catch (_: IOException) { }
             socket = null
             attempt++
