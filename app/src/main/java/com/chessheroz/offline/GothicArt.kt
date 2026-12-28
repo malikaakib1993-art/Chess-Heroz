@@ -5,7 +5,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** Original dark gothic artwork. Scenes and characters are paintings made for this game; pieces, frames and icons are drawn in code. */
+/** Original dark gothic artwork. Scenes and characters are paintings made for this game, the pieces were rendered in 3D for it; frames and icons are drawn in code. */
 internal class GothicArt(private val resources: android.content.res.Resources) {
     companion object {
         val INK = 0xff080405.toInt()
@@ -29,7 +29,7 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
     private val sans = Typeface.create("sans-serif", Typeface.NORMAL)
     private val sansBold = Typeface.create("sans-serif", Typeface.BOLD)
 
-    private val pieces = HashMap<String, Bitmap>()
+    private val pieces = PieceSprites(resources)
 
     // ---------------------------------------------------------------- text
 
@@ -462,172 +462,8 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
 
     // ---------------------------------------------------------------- pieces
 
-    /** Pieces are rendered once per size and then drawn as bitmaps. */
-    fun piece(c: Canvas, x: Float, y: Float, r: Float, piece: Char, alpha: Float = 1f) {
-        val half = (r * 1.35f).toInt() + 2
-        val key = "$piece$half"
-        val bitmap = pieces.getOrPut(key) {
-            if (pieces.size > 72) pieces.clear()
-            Bitmap.createBitmap(half * 2, half * 2, Bitmap.Config.ARGB_8888).also { renderPiece(Canvas(it), half.toFloat(), half.toFloat(), r, piece) }
-        }
-        bitmapPaint.alpha = (alpha.coerceIn(0f, 1f) * 255f).toInt()
-        c.drawBitmap(bitmap, x - half, y - half, bitmapPaint)
-        bitmapPaint.alpha = 255
-    }
-
-    private fun renderPiece(c: Canvas, cx: Float, cy: Float, r: Float, piece: Char) {
-        val lightSide = piece.isUpperCase()
-        val metal = if (lightSide) intArrayOf(0xffdcbc8a.toInt(), 0xfffff6e0.toInt(), 0xffe6c593.toInt(), 0xff8f6236.toInt())
-            else intArrayOf(0xff3d3535.toInt(), 0xff857a78.toInt(), 0xff2a2222.toInt(), 0xff0d0909.toInt())
-        val edge = if (lightSide) 0xff5a3216.toInt() else 0xffd29a4c.toInt()
-        val outline = maxOf(1.2f, r * .06f)
-        fun x(v: Float) = cx + v * r
-        fun y(v: Float) = cy + v * r
-        val volume = LinearGradient(x(-.62f), cy, x(.62f), cy, metal, floatArrayOf(0f, .3f, .62f, 1f), Shader.TileMode.CLAMP)
-        fun shape(path: Path) {
-            p.style = Paint.Style.FILL; p.shader = volume; p.color = INK; c.drawPath(path, p); p.shader = null
-            p.style = Paint.Style.STROKE; p.strokeWidth = outline; p.color = edge; c.drawPath(path, p)
-            p.style = Paint.Style.FILL
-        }
-        fun ball(bx: Float, by: Float, size: Float) {
-            p.color = edge; c.drawCircle(x(bx), y(by), size * r + outline / 2f, p)
-            p.color = INK
-            p.alpha = 255; p.shader = RadialGradient(x(bx - size * .35f), y(by - size * .35f), size * r * 1.5f, intArrayOf(metal[1], metal[2], metal[3]), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(x(bx), y(by), size * r - outline / 2f, p)
-            p.shader = null
-        }
-        fun rounded(half: Float, top: Float, bottom: Float) = Path().apply {
-            val k = .05f
-            moveTo(x(-half + k), y(top)); lineTo(x(half - k), y(top)); lineTo(x(half), y(top + k)); lineTo(x(half), y(bottom - k))
-            lineTo(x(half - k), y(bottom)); lineTo(x(-half + k), y(bottom)); lineTo(x(-half), y(bottom - k)); lineTo(x(-half), y(top + k)); close()
-        }
-        fun column(topHalf: Float, top: Float, bottomHalf: Float) = shape(Path().apply {
-            moveTo(x(-topHalf), y(top))
-            cubicTo(x(-topHalf), y(.25f), x(-bottomHalf), y(.35f), x(-bottomHalf), y(.62f))
-            lineTo(x(bottomHalf), y(.62f))
-            cubicTo(x(bottomHalf), y(.35f), x(topHalf), y(.25f), x(topHalf), y(top)); close()
-        })
-        p.style = Paint.Style.FILL
-        p.shader = RadialGradient(cx, y(.90f), r * .92f,
-            intArrayOf(0x70000000, 0x39000000, 0x00000000),
-            floatArrayOf(0f, .62f, 1f), Shader.TileMode.CLAMP)
-        c.drawOval(x(-.86f), y(.72f), x(.88f), y(1.10f), p)
-        p.shader = null
-        when (piece.uppercaseChar()) {
-            'P' -> { column(.16f, -.08f, .42f); shape(rounded(.30f, -.12f, .02f)); ball(0f, -.38f, .30f) }
-            'R' -> {
-                column(.34f, -.30f, .48f)
-                shape(Path().apply {
-                    moveTo(x(-.54f), y(-.84f)); lineTo(x(-.28f), y(-.84f)); lineTo(x(-.28f), y(-.64f)); lineTo(x(-.13f), y(-.64f))
-                    lineTo(x(-.13f), y(-.84f)); lineTo(x(.13f), y(-.84f)); lineTo(x(.13f), y(-.64f)); lineTo(x(.28f), y(-.64f))
-                    lineTo(x(.28f), y(-.84f)); lineTo(x(.54f), y(-.84f)); lineTo(x(.54f), y(-.42f)); lineTo(x(.38f), y(-.26f))
-                    lineTo(x(-.38f), y(-.26f)); lineTo(x(-.54f), y(-.42f)); close()
-                })
-                p.color = if (lightSide) edge else GLOW
-                c.drawRoundRect(x(-.08f), y(.02f), x(.08f), y(.28f), r * .08f, r * .08f, p)
-                // Recessed merlons and a bright cap line make the rook read like a tower.
-                p.style = Paint.Style.STROKE; p.strokeWidth = r * .025f
-                p.color = withAlpha(if (lightSide) 0xfffff0c8.toInt() else 0xffffc36d.toInt(), .82f)
-                c.drawLine(x(-.50f), y(-.80f), x(.50f), y(-.80f), p)
-                p.color = withAlpha(edge, .9f)
-                c.drawLine(x(-.42f), y(-.48f), x(.42f), y(-.48f), p)
-                p.style = Paint.Style.FILL
-            }
-            'N' -> {
-                shape(Path().apply {
-                    moveTo(x(-.50f), y(.62f))
-                    cubicTo(x(-.62f), y(.10f), x(-.60f), y(-.55f), x(-.12f), y(-.74f))
-                    lineTo(x(-.10f), y(-1.02f)); lineTo(x(.12f), y(-.76f))
-                    cubicTo(x(.36f), y(-.66f), x(.48f), y(-.38f), x(.72f), y(-.10f))
-                    lineTo(x(.62f), y(.10f)); lineTo(x(.42f), y(.12f))
-                    cubicTo(x(.28f), y(-.02f), x(.18f), y(-.02f), x(.06f), y(.02f))
-                    cubicTo(x(.12f), y(.28f), x(.46f), y(.36f), x(.50f), y(.62f)); close()
-                })
-                p.color = edge; c.drawCircle(x(.17f), y(-.40f), r * .07f, p)
-                // A tiny muzzle glint and three layered mane strokes give the knight a sculpted profile.
-                p.color = withAlpha(if (lightSide) 0xffffffff.toInt() else 0xffffd9a0.toInt(), .78f)
-                c.drawCircle(x(.31f), y(-.31f), r * .025f, p)
-                p.style = Paint.Style.STROKE; p.strokeWidth = outline
-                for (i in 0..2) c.drawLine(x(-.44f + i * .05f), y(.16f - i * .24f), x(-.20f + i * .06f), y(.04f - i * .22f), p)
-                p.strokeWidth = r * .018f
-                p.color = withAlpha(if (lightSide) 0xfffff4d8.toInt() else 0xffffc16c.toInt(), .58f)
-                c.drawLine(x(-.38f), y(.12f), x(-.24f), y(-.16f), p)
-                c.drawLine(x(-.30f), y(.20f), x(-.12f), y(-.06f), p)
-                p.style = Paint.Style.FILL
-            }
-            'B' -> {
-                column(.16f, .02f, .44f)
-                shape(rounded(.32f, -.02f, .12f))
-                shape(Path().apply {
-                    moveTo(x(0f), y(-.84f)); cubicTo(x(.44f), y(-.52f), x(.44f), y(-.18f), x(.20f), y(-.02f)); lineTo(x(-.20f), y(-.02f))
-                    cubicTo(x(-.44f), y(-.18f), x(-.44f), y(-.52f), x(0f), y(-.84f)); close()
-                })
-                ball(0f, -.90f, .12f)
-                p.color = edge; p.style = Paint.Style.STROKE; p.strokeWidth = r * .09f
-                c.drawLine(x(.02f), y(-.28f), x(.22f), y(-.54f), p)
-                // Fine engraved mitre seam and a warm tip highlight.
-                p.strokeWidth = r * .018f
-                p.color = withAlpha(if (lightSide) 0xffffffff.toInt() else 0xffffd58c.toInt(), .72f)
-                c.drawLine(x(-.10f), y(-.56f), x(.02f), y(-.73f), p)
-                p.style = Paint.Style.FILL
-            }
-            'Q' -> {
-                column(.24f, -.06f, .50f)
-                shape(Path().apply {
-                    moveTo(x(-.36f), y(-.06f)); lineTo(x(-.70f), y(-.66f)); lineTo(x(-.32f), y(-.38f)); lineTo(x(0f), y(-.84f))
-                    lineTo(x(.32f), y(-.38f)); lineTo(x(.70f), y(-.66f)); lineTo(x(.36f), y(-.06f)); close()
-                })
-                shape(rounded(.40f, -.08f, .06f))
-                ball(-.70f, -.70f, .12f); ball(0f, -.90f, .13f); ball(.70f, -.70f, .12f)
-                // Raised crown band and a ruby-like centre setting.
-                p.style = Paint.Style.STROKE; p.strokeWidth = r * .025f
-                p.color = withAlpha(if (lightSide) 0xfffff0c8.toInt() else 0xffffc36d.toInt(), .82f)
-                c.drawArc(x(-.34f), y(-.34f), x(.34f), y(-.02f), 190f, 160f, false, p)
-                p.style = Paint.Style.FILL
-                gem(c, x(0f), y(-.30f), r * .12f)
-            }
-            'K' -> {
-                column(.24f, -.06f, .50f)
-                shape(Path().apply {
-                    moveTo(x(-.32f), y(-.06f)); lineTo(x(-.54f), y(-.48f)); cubicTo(x(-.34f), y(-.70f), x(.34f), y(-.70f), x(.54f), y(-.48f))
-                    lineTo(x(.32f), y(-.06f)); close()
-                })
-                shape(rounded(.40f, -.08f, .06f))
-                gem(c, x(0f), y(-.34f), r * .12f)
-                shape(Path().apply {
-                    moveTo(x(-.08f), y(-.60f)); lineTo(x(-.08f), y(-.76f)); lineTo(x(-.24f), y(-.76f)); lineTo(x(-.24f), y(-.92f))
-                    lineTo(x(-.08f), y(-.92f)); lineTo(x(-.08f), y(-1.10f)); lineTo(x(.08f), y(-1.10f)); lineTo(x(.08f), y(-.92f))
-                    lineTo(x(.24f), y(-.92f)); lineTo(x(.24f), y(-.76f)); lineTo(x(.08f), y(-.76f)); lineTo(x(.08f), y(-.60f)); close()
-                })
-                // Cross arm catches a narrow ivory highlight on its upper edge.
-                p.style = Paint.Style.STROKE; p.strokeWidth = r * .022f
-                p.color = withAlpha(if (lightSide) 0xffffffff.toInt() else 0xffffd38a.toInt(), .82f)
-                c.drawLine(x(-.18f), y(-.88f), x(.18f), y(-.88f), p)
-                p.style = Paint.Style.FILL
-            }
-        }
-        shape(rounded(.60f, .56f, .74f))
-        shape(rounded(.72f, .72f, .94f))
-        // Two concentric foot bands create a polished, weighted pedestal.
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = r * .025f
-        p.color = withAlpha(if (lightSide) 0xffffedc0.toInt() else 0xffffbd65.toInt(), .86f)
-        c.drawArc(x(-.68f), y(.70f), x(.68f), y(.91f), 5f, 170f, false, p)
-        p.strokeWidth = r * .016f
-        p.color = withAlpha(edge, .88f)
-        c.drawArc(x(-.70f), y(.76f), x(.70f), y(.96f), 8f, 164f, false, p)
-        p.style = Paint.Style.FILL
-        // A slim reflected strip gives the body a consistent studio-light source.
-        p.shader = LinearGradient(x(-.30f), y(-.35f), x(-.18f), y(.52f),
-            intArrayOf(0x00ffffff, withAlpha(if (lightSide) 0xffffffff.toInt() else 0xffffd9a0.toInt(), .34f), 0x00ffffff),
-            null, Shader.TileMode.CLAMP)
-        c.drawRoundRect(x(-.27f), y(-.30f), x(-.20f), y(.48f), r * .035f, r * .035f, p)
-        p.shader = null
-        // Small shoulder glints add a readable highlight at game-board scale.
-        p.color = withAlpha(if (lightSide) 0xffffffff.toInt() else 0xffffdca1.toInt(), .42f)
-        c.drawCircle(x(-.31f), y(.04f), r * .025f, p)
-        c.drawCircle(x(.31f), y(.04f), r * .025f, p)
-    }
+    /** A piece around the centre [x], [y] of its square; [r] is .42 of the width of that square. */
+    fun piece(c: Canvas, x: Float, y: Float, r: Float, piece: Char, alpha: Float = 1f) = pieces.piece(c, piece, x, y, r / .42f, alpha = alpha)
 
     // ---------------------------------------------------------------- board
 
