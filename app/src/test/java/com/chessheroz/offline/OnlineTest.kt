@@ -65,6 +65,17 @@ class OnlineTest {
         }
     }
 
+    @Test fun quickMatchLobbySeeksAreThrottledAndRetried() {
+        val bus = Bus()
+        val phone = bus.Phone("ANNA", null, true, 7)
+        phone.session.tick(0L)
+        phone.session.tick(1_000L)
+        phone.session.tick(2_999L)
+        assertEquals(1, bus.queue.count { it.second == OnlineSession.LOBBY })
+        phone.session.tick(3_000L)
+        assertEquals(2, bus.queue.count { it.second == OnlineSession.LOBBY })
+    }
+
     @Test fun quickMatchPairsTwoAndLeavesTheThirdSearching() {
         for (seed in 0..20) {
             val bus = Bus(); val phones = (0..2).map { bus.Phone("P$it", null, true, seed * 10 + it) }
