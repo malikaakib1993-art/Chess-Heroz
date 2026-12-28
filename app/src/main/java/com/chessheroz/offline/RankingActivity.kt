@@ -82,7 +82,7 @@ class RankingActivity : Activity() {
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.put(list, 6)
         if (Account.session(this) == null) column.put(button("Sign in to take part", true) { startActivity(Intent(this, LoginActivity::class.java)) }, 18)
-        else column.put(button("Name in the ranking: ${Ranking.name(settings.getString("arena_name", ""))}") { startActivity(Intent(this, ProfileActivity::class.java)) }, 18)
+        else column.put(button("Edit your profile") { startActivity(Intent(this, ProfileActivity::class.java)) }, 18)
         column.put(text("Points for a win: 5 against a person, 3 against the computer on Hard, 2 on Normal, 1 on Easy. A draw gives 2, 1, 1 and 0. Only matches you play yourself count, from ${Ranking.SHORTEST / 2} moves on or with mate.\n\nPrizes when the week is over: 500, 300 and 200 crowns for the first three, 100 for places 4 to 10. Open Last week to collect them.", 14f, GothicArt.MUTED), 18)
     }
 

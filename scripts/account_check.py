@@ -157,7 +157,8 @@ for _ in range(40):
     if 'start ' in adb('logcat', '-d', '-s', 'Arena:I'): break
     time.sleep(1)
 time.sleep(1); shot('15-versus'); time.sleep(5); shot('16-match')
-adb('shell', 'am', 'force-stop', APP)
+# Begin with the home screen again: Android only brings a task to the front if it was begun with the same screen.
+adb('shell', 'am', 'force-stop', APP); start()
 
 start('ArenaActivity')
 if tap('Account: Google'):

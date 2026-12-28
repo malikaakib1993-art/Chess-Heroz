@@ -184,6 +184,6 @@ class ProfileActivity : Activity() {
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setView(box).setNegativeButton("Cancel", null).setPositiveButton("Use photo") { _, _ ->
             val packed = Avatars.pack(view.square())
             if (packed.isEmpty()) say("This picture could not be stored.") else { settings.edit().putString(PlayerCard.PHOTO, packed).apply(); Log.i(TAG, "photo ${packed.length}"); build(); Account.sync(this) }
-        }.show()
+        }.create().apply { window?.setBackgroundDrawable(plate(GothicArt.INK, 0xff9a6a2c.toInt())) }.show()
     }
 }
