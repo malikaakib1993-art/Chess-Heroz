@@ -21,11 +21,14 @@ internal object PlayerEngines {
     fun find(id: String): PlayerEngine? = all.firstOrNull { it.id == id }
 
     fun load(folder: File) {
-        all = folder.listFiles().orEmpty().filter { it.name.matches(Regex("E\\d{1,6}\\.js")) }
+        all = folder.listFiles().orEmpty()
+            .filter { it.isFile && it.name.matches(Regex("E\\d{1,6}\\.js")) && it.length() in 1..(MAX_CODE + 256).toLong() }
             .sortedBy { number(it.name) }.take(MAX_ENGINES).mapNotNull { file ->
                 val text = try { file.readText() } catch (_: IOException) { return@mapNotNull null }
-                val title = text.lineSequence().first().removePrefix("//! ").trim()
-                info(file.name.removeSuffix(".js"), cleanTitle(title), text.substringAfter('\n', ""))
+                val split = text.indexOf('\n')
+                if (split < 0 || text.length - split - 1 > MAX_CODE) return@mapNotNull null
+                val title = text.substring(0, split).removePrefix("//! ").trim()
+                info(file.name.removeSuffix(".js"), cleanTitle(title), text.substring(split + 1))
             }
     }
 
