@@ -369,13 +369,13 @@ internal class MatchView(
         val time = now()
         checkClock(time)
         buttons.clear()
-        // Rival, board, player and buttons lie directly under each other, as wide as the screen allows.
-        val side = min(w, h * .62f)
-        val bar = side * .150f; val strip = side * .170f
-        val left = (w - side) / 2f
-        val top = ((h - side - bar * 2f - strip) * .42f).coerceAtLeast(0f)
-        area.set(left, top + bar, left + side, top + bar + side)
-        val below = RectF(left, area.bottom + bar, left + side, area.bottom + bar + strip)
+        // Shared, testable geometry keeps the board, player bars and controls inside the viewport.
+        val layout = ArenaLayout.calculate(w, h) ?: return
+        val side = layout.side
+        val left = layout.left
+        val top = layout.top
+        area.set(left, layout.boardTop, left + side, layout.boardBottom)
+        val below = RectF(left, layout.boardBottom + layout.bar, left + side, layout.controlsBottom)
         show.hall(c, w, h)
         board(c, side, time)
         show.player(c, RectF(left, top, left + side, area.top), seat(!bottomWhite), game, !bottomWhite, time, blue = true, active = running(!bottomWhite))
