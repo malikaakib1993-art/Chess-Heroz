@@ -29,6 +29,15 @@ def shot(name):
     with open(f'shots/{name}.png', 'wb') as f: subprocess.run(['adb', 'exec-out', 'screencap', '-p'], stdout=f, timeout=60)
 
 
+def film(name, seconds):
+    """Records the screen in the background; call the result to fetch the film."""
+    run = subprocess.Popen(['adb', 'shell', 'screenrecord', '--time-limit', str(seconds), '--size', '540x1200', f'/sdcard/{name}.mp4'])
+    time.sleep(1)
+    def fetch():
+        run.wait(60); time.sleep(1); adb('pull', f'/sdcard/{name}.mp4', f'shots/{name}.mp4')
+    return fetch
+
+
 def log():
     return adb('logcat', '-d', '-v', 'brief', '-s', 'Arena:I')
 
@@ -93,9 +102,10 @@ start('E0', 'LYRA1', 'E0', '--ez', 'play', 'true'); time.sleep(2); shot('play-0-
 check('the computer steps in', bool(wait(r'start (.*LYRA.*)', 60))); shot('play-1-versus')
 place = wait(r'button SELENE (\d+ \d+)', 40); shot('play-2-board')
 if place:
+    fetch = film('summon', 8)
     adb('shell', 'input', 'tap', *place.split())
     check('SELENE comes', bool(wait(r'help (3)', 15)))
-    for i in range(3): shot(f'play-3-summon-{i}')
+    fetch()
     check('SELENE plays', bool(wait(r'move ([12]) ', 40))); time.sleep(1); shot('play-4-spell')
     check('SELENE leaves after three moves', bool(wait(r'help (over)', 90))); time.sleep(2); shot('play-5-after')
     adb('shell', 'input', 'tap', *place.split()); time.sleep(1)
@@ -121,6 +131,14 @@ if tap('Start match'):
     check('engine plays LYRA', bool(first))
     moves = wait(r'move (1[4-9]|2\d) ', 150); shot('match-later')
     check('the match goes on', bool(moves), f'half-move {moves}')
+
+# The shortest possible mate, to see how a match ends.
+put('files/engines/E3.js', '//! FOOL\nfunction chooseMove(game) { return ["f2f3", "g2g4"][game.moves.length / 2]; }\n')
+put('files/engines/E4.js', '//! MATE\nfunction chooseMove(game) { return ["e7e5", "d8h4"][(game.moves.length - 1) / 2]; }\n')
+start('E3', 'E4')
+if tap('Start match'):
+    wait(r'move (3) ', 60); fetch = film('mate', 12)
+    check('checkmate ends the match', wait(r'end (\w+) winner MATE', 30) == 'CHECKMATE'); fetch(); shot('mate-card')
 
 start('E1', 'E0')
 if tap('Start match'):
