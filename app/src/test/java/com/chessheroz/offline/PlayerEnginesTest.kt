@@ -33,7 +33,7 @@ class PlayerEnginesTest {
         File(folder, "notes.txt").writeText("not an engine")
         PlayerEngines.load(folder)
         assertEquals(listOf("E1"), PlayerEngines.all.map { it.id })
-        assertEquals("valid engine", PlayerEngines.all.single().title)
+        assertEquals("VALID ENGINE", PlayerEngines.all.single().title)
     }
 
 
