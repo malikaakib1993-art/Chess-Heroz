@@ -9,6 +9,7 @@ on:
       - 'scripts/play_game.py'
       - 'app/src/main/java/com/chessheroz/offline/ChessEngine.kt'
       - 'app/src/main/java/com/chessheroz/offline/SearchBoard.kt'
+      - 'app/src/main/java/com/chessheroz/offline/PieceSprites.kt'
 permissions:
   contents: read
 jobs:
@@ -45,3 +46,9 @@ jobs:
         with:
           name: game-screens
           path: shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tested-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          compression-level: 0
