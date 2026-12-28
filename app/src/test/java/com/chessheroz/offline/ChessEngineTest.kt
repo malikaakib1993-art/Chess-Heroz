@@ -94,4 +94,33 @@ class ChessEngineTest {
         assertTrue(selected != null && selected in ChessRules.legal(s))
     }
 
+    /** The limit once ended up inside a comment, and the old limit test was too generous to notice. */
+    @Test fun aShortLimitReallyEndsTheSearch() {
+        val s = fen("r1bq1rk1/ppp2ppp/2n5/8/2BPn3/2P2N2/P4PPP/R1BQ1RK1 w - - 0 10")
+        ChessEngine().chooseMove(s, 2, 300)
+        for (limit in listOf(0L, 50L, 400L)) {
+            val start = System.nanoTime()
+            assertTrue(ChessEngine().chooseMove(s, 2, limit) in ChessRules.legal(s))
+            val used = (System.nanoTime() - start) / 1_000_000
+            assertTrue("limit $limit used $used ms", used <= limit + 150)
+        }
+    }
+
+    @Test fun findsLongerMates() {
+        // Mate in two, and mate in three.
+        for ((position, first) in listOf("r2qkb1r/pp2nppp/3p4/2pNN1B1/2BnP3/3P4/PPP2PPP/R2bK2R w KQkq - 1 0" to "d5f6", "r5rk/5p1p/5R2/4B3/8/8/7P/7K w - - 1 0" to "f6a6"))
+            assertEquals(first, ChessRules.uci(ChessEngine().chooseMove(fen(position), 2, 5_000)!!))
+    }
+
+    @Test fun doesNotStalemateWhenWinning() {
+        val s = fen("7k/8/5K2/6Q1/8/8/8/8 w - - 0 1")
+        val after = ChessRules.apply(s, ChessEngine().chooseMove(s, 1, 2_000)!!)
+        assertTrue(ChessRules.legal(after).isNotEmpty() || ChessRules.inCheck(after))
+    }
+
+    @Test fun oneInstanceCanSearchAgain() {
+        val engine = ChessEngine()
+        val s = ChessRules.initial()
+        repeat(3) { assertTrue(engine.chooseMove(s, 2, 60) in ChessRules.legal(s)) }
+    }
 }

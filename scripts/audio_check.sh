@@ -37,7 +37,9 @@ read -r w h < <(adb shell wm size | tail -1 | sed 's/.*: //; s/x/ /')
 
 echo "== opening";  begin "e2e4 e7e5 g1f3 b8c6" 600000 600000; expect "opening theme" "OPENING started at 0 ms, playing=true" 15; expect "menu player is freed after the fade" "MENU released" 15
 echo "== gameplay"; begin "a2a3 h7h6 b2b3 g7g6 h2h3 a7a6" 600000 600000; expect "gameplay theme" "GAME started at 0 ms, playing=true" 15; expect "menu player is freed after the fade" "MENU released" 15
-sleep 8; adb shell input keyevent KEYCODE_HOME; expect "leaving the app frees the player" "GAME released at [0-9]{4,}" 10
+sleep 6; adb logcat -c; adb emu gsm call 5551234; expect "a phone call silences the music" "GAME released at [0-9]{4,}" 15
+adb logcat -c; adb emu gsm cancel 5551234; expect "it comes back after the call" "GAME started at [0-9]{4,} ms, playing=true" 20
+sleep 4; adb logcat -c; adb shell input keyevent KEYCODE_HOME; expect "leaving the app frees the player" "GAME released at [0-9]{4,}" 10
 adb logcat -c; sleep 4; [ -z "$(note)" ] && echo "OK      silent in the background" || { echo "FAILED  music in the background"; failed=1; }
 adb shell am start -n $APP/.MainActivity >/dev/null; expect "the theme goes on where it was left" "GAME started at [0-9]{4,} ms, playing=true" 15
 echo "== boss";     begin "h2h4 g7g5 h4g5 e7e6 h1h7 d8g5 h7f7 g5g2 f7d7 g2g1 d7c7 g1f2 e1f2 h8h3 c7c8 e8d7 c8b8 a8b8 f1h3 f8g7 h3e6 d7e6 c2c3 g7c3 d2c3 b7b6 d1e1 a7a5 b2b3 b8c8 c1b2 c8c3 e1c3 e6d5 c3a5 b6a5" 600000 600000; expect "boss theme" "BOSS started at 0 ms, playing=true" 15

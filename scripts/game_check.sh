@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Runs inside the "Whole game" workflow: one long game, then leaving and reopening the app many times.
+set -uo pipefail
+APP=com.chessheroz.offline
+PREFS=chess_heroz_preferences.xml
+failed=0
+mkdir -p shots
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb logcat -c
+cat > "/tmp/$PREFS" <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+  <boolean name="voice_announcements" value="false" />
+  <int name="difficulty" value="2" />
+  <string name="saved_game">e2e4 e7e5</string>
+  <string name="saved_seats">YOU,LYRA,600000,600000,false</string>
+</map>
+XML
+adb push "/tmp/$PREFS" "/data/local/tmp/$PREFS" >/dev/null
+adb shell chmod 644 "/data/local/tmp/$PREFS"
+adb shell run-as $APP mkdir -p shared_prefs
+adb shell run-as $APP cp "/data/local/tmp/$PREFS" "shared_prefs/$PREFS"
+adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 7
+read -r w h < <(adb shell wm size | tail -1 | sed 's/.*: //; s/x/ /')
+adb exec-out screencap -p > shots/home.png
+adb shell input tap $((w / 2)) $((h * 69 / 100)); sleep 3        # CONTINUE GAME
+adb shell dumpsys gfxinfo $APP reset >/dev/null
+python3 scripts/play_game.py 25 || failed=1
+adb shell dumpsys gfxinfo $APP | grep -E 'Total frames|Janky frames|50th|90th|99th' | head -5
+memory() { adb shell dumpsys meminfo $APP | grep -E 'TOTAL PSS|TOTAL ' | head -1 | grep -oE '[0-9]+' | head -1; }
+before=$(memory)
+for _ in $(seq 1 12); do adb shell input keyevent KEYCODE_HOME; sleep 1; adb shell am start -n $APP/.MainActivity >/dev/null; sleep 2; done
+after=$(memory)
+echo "Leaving and reopening 12 times: $((before / 1024)) MB before, $((after / 1024)) MB after"
+[ "$after" -gt $((before + 60000)) ] && { echo "FAILED: memory grows with every visit"; failed=1; }
+adb logcat -d -s AndroidRuntime:E ActivityManager:E | tee shots/errors.txt | tail -20
+grep -qE 'FATAL|ANR in' shots/errors.txt && failed=1
+exit $failed
