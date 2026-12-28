@@ -1,5 +1,5 @@
 """Runs inside the "Accounts" workflow: the login screen on the emulator, against the test server of Firebase."""
-import json, os, re, subprocess, sys, time, urllib.error, urllib.request
+import json, os, re, subprocess, sys, time, urllib.request
 
 APP, CODE = 'com.obsidiangambit.chess', 'com.chessheroz.offline'
 PREFS = 'shared_prefs/chess_heroz_preferences.xml'
@@ -69,6 +69,9 @@ os.makedirs('shots', exist_ok=True)
 subprocess.run(['adb', 'install', '-r', 'app/build/outputs/apk/debug/app-debug.apk'], check=True)
 adb('root'); time.sleep(4); adb('wait-for-device'); adb('logcat', '-c')
 
+# The test of the account code ran before and left its players behind.
+for address in ('8080/emulator/v1/projects/demo-obsidian/databases/(default)/documents', '9099/emulator/v1/projects/demo-obsidian/accounts'):
+    urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{address}', method='DELETE', headers={'Authorization': 'Bearer owner'})).close()
 progress(); start()
 check('the first start asks how to play', bool(seen('Continue with Google')) and bool(seen('Continue with Facebook')) and bool(seen('Play as guest'))); shot('1-login')
 tap('Continue with Google')
