@@ -47,5 +47,27 @@ class OpeningsTest {
         }
     }
 
+    @Test fun lookupRejectsMalformedMoveHistories() {
+        assertNull(Openings.find(listOf("not-a-move")))
+        assertNull(Openings.reply(listOf("e2e4", "bad"), emptySet()))
+    }
+
+    @Test fun notationUsesCastlingAndMateSymbols() {
+        val castle = Opening("CASTLE", moves("e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1"))
+        assertEquals("1. e4 e5  2. Nf3 Nc6  3. Bb5 a6  4. Ba4 Nf6  5. O-O", Openings.notation(castle))
+        val mate = Opening("FOOLS MATE", moves("f2f3 e7e5 g2g4 d8h4"))
+        assertEquals("1. f3 e5  2. g4 Qh4#", Openings.notation(mate))
+    }
+
+    @Test fun notationDisambiguatesTwoKnightsOnTheSameDestination() {
+        val line = Opening("KNIGHT DISAMBIGUATION", moves("g1f3 g8f6 b1c3 b8c6 f3g5 e7e6 c3e4"))
+        assertEquals("1. Nf3 Nf6  2. Nc3 Nc6  3. Ng5 e6  4. Nce4", Openings.notation(line))
+    }
+
+    @Test fun liveGameNotationSupportsAnUnfinishedPromotionLine() {
+        val played = moves("a2a4 b7b5 a4b5 a7a6 b5a6 b8c6 a6a7 c6b8 a7b8q")
+        assertEquals("1. a4 b5  2. axb5 a6  3. bxa6 Nc6  4. a7 Nb8  5. axb8=Q", Openings.notation(played))
+    }
+
     @Test fun noBookReplyOutsideTheBook() = assertNull(Openings.reply(moves("a2a3"), emptySet()))
 }
