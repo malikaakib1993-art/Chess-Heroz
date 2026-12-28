@@ -33,7 +33,9 @@ Do not redistribute proprietary assets extracted from the original APK unless yo
 
 ## Visual design and sound
 Dark gothic theme in crimson, black and gold. The eight scenes and characters in `res/drawable-nodpi` are paintings generated for this project, not taken from any other game. Pieces, board, frames and icons are drawn in code (`GothicArt.kt`), and characters breathe and sway through a bitmap mesh. Particles are in `Effects.kt`.
-All sounds and both music loops in `res/raw` were synthesised for this project and are played by `Sounds.kt`; music and effects have separate switches in Settings, and music stops when the app is not on screen.
+All sounds and music in `res/raw` were synthesised for this project, without samples or third-party material. Music and effects have separate switches in Settings, and music stops when the app is not on screen.
+
+The soundtrack follows the match with seven separate pieces: menu, opening, gameplay, tension (check or low clock), endgame boss, victory and defeat. `MatchMusicDirector.kt` reads the match and `MusicSelector` chooses the theme, holding tension for a few seconds so that a series of checks does not make the music jump. `MusicMixer.kt` crossfades with equal power, keeps at most three players, and lets the menu and gameplay themes go on where they were left; `MusicVoices.kt` streams the files with `MediaPlayer`. `Sounds.kt` ties this to the app's lifecycle and Android's audio focus. `tools/music/compose.py` composes the opening, tension, boss, victory and defeat themes again from code. **Audio system** in Actions tests the logic and plays every theme on an Android emulator.
 The display title is the `TITLE` constant in `MainActivity.kt`; the rulers are the queen LYRA and the king ORION.
 Move effects: versus intro, opening-name popup, check and checkmate bands, tactic names (`ChessTactics.kt`: fork, pin, discovered and double check), recapture blades, floating points, ruler comments, a lit hint path, an animated promotion picker, and victory, grand victory and defeat scenes. The board stops redrawing when nothing moves.
 
