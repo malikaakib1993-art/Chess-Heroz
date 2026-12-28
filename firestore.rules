@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Everybody reads and changes only the own progress.
+    match /players/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['data', 'saved'])
+        && request.resource.data.data is string && request.resource.data.data.size() < 60000
+        && request.resource.data.saved is int;
+    }
+  }
+}

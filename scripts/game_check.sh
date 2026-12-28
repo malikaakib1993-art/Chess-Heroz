@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs inside the "Whole game" workflow: one long game, then leaving and reopening the app many times.
 set -uo pipefail
-APP=com.chessheroz.offline
+APP=com.obsidiangambit.chess
 PREFS=chess_heroz_preferences.xml
 failed=0
 mkdir -p shots
@@ -20,7 +20,7 @@ adb push "/tmp/$PREFS" "/data/local/tmp/$PREFS" >/dev/null
 adb shell chmod 644 "/data/local/tmp/$PREFS"
 adb shell run-as $APP mkdir -p shared_prefs
 adb shell run-as $APP cp "/data/local/tmp/$PREFS" "shared_prefs/$PREFS"
-adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 7
+adb shell am start -W -n $APP/com.chessheroz.offline.MainActivity >/dev/null; sleep 7
 read -r w h < <(adb shell wm size | tail -1 | sed 's/.*: //; s/x/ /')
 adb exec-out screencap -p > shots/home.png
 adb shell input tap $((w / 2)) $((h * 69 / 100)); sleep 3        # CONTINUE GAME
@@ -29,12 +29,12 @@ python3 scripts/play_game.py 25 || failed=1
 adb shell dumpsys gfxinfo $APP | grep -E 'Total frames|Janky frames|50th|90th|99th' | head -5
 memory() { adb shell dumpsys meminfo $APP | grep -E 'TOTAL PSS|TOTAL ' | head -1 | grep -oE '[0-9]+' | head -1; }
 before=$(memory)
-for _ in $(seq 1 12); do adb shell input keyevent KEYCODE_HOME; sleep 1; adb shell am start -n $APP/.MainActivity >/dev/null; sleep 2; done
+for _ in $(seq 1 12); do adb shell input keyevent KEYCODE_HOME; sleep 1; adb shell am start -n $APP/com.chessheroz.offline.MainActivity >/dev/null; sleep 2; done
 after=$(memory)
 echo "Leaving and reopening 12 times: $((before / 1024)) MB before, $((after / 1024)) MB after"
 [ "$after" -gt $((before + 60000)) ] && { echo "FAILED: memory grows with every visit"; failed=1; }
 # PLAY on the home screen opens the match screen.
-adb shell am force-stop $APP; adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 7
+adb shell am force-stop $APP; adb shell am start -W -n $APP/com.chessheroz.offline.MainActivity >/dev/null; sleep 7
 adb shell input tap $((w / 2)) $((h * 62 / 100)); sleep 5
 adb exec-out screencap -p > shots/play.png
 if adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q ArenaActivity; then echo "PLAY opens the match screen"; else echo "FAILED: PLAY does not open the match screen"; failed=1; fi

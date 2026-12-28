@@ -87,7 +87,7 @@ class ArenaActivity : Activity() {
         if (direct) playNow() else menu()
     }
 
-    override fun onPause() { super.onPause(); main.removeCallbacks(pulse); match?.pause(); sounds.pause() }
+    override fun onPause() { super.onPause(); Account.sync(this); main.removeCallbacks(pulse); match?.pause(); sounds.pause() }
     override fun onResume() { super.onResume(); sounds.resume(); match?.resume(); if (session != null) main.post(pulse) }
 
     override fun onDestroy() {
@@ -194,6 +194,10 @@ class ArenaActivity : Activity() {
     // ---------------------------------------------------------------- menu
 
     private fun menu() = page("Engine arena", { finish() }) {
+        if (Account.config(context) != null) {
+            val session = Account.session(context)
+            put(button(if (session == null) "Sign in to save your progress" else "Account: ${session.provider}") { startActivity(Intent(context, LoginActivity::class.java)) }, 20)
+        }
         put(text("Your engines", 19f, GothicArt.GLOW, true), 20)
         if (PlayerEngines.all.isEmpty()) put(text("No engine yet. Ask any AI to write one with the ready-made prompt, paste its answer here, and send it into matches.", color = GothicArt.MUTED), 6)
         for (engine in PlayerEngines.all) {

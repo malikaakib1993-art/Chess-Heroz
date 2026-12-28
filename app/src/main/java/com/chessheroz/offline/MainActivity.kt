@@ -42,11 +42,13 @@ class MainActivity : Activity() {
             insets
         }
         setContentView(root)
+        if (Account.undecided(this)) startActivity(Intent(this, LoginActivity::class.java)) else Account.sync(this)
     }
 
     override fun onPause() {
         super.onPause()
         chessView.onHidden()
+        Account.sync(this)
     }
 
     override fun onResume() {
@@ -315,6 +317,7 @@ private class ChessView : View(AppContextHolder.context) {
         // Matches on the other screen can pay crowns and unlock openings.
         crowns = preferences.getInt("crowns", crowns)
         unlockedOpenings.addAll(preferences.getString("unlocked_openings", "").orEmpty().split("|").filter { it.isNotEmpty() })
+        ownedBoards.addAll(preferences.getString("owned_boards", "").orEmpty().split(",").mapNotNull { it.toIntOrNull() })
         sounds.resume()
         visible = true
         if (screen == "BOARD" && !gameFinished) scheduleAiTurn()

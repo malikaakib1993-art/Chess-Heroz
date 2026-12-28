@@ -1,7 +1,8 @@
 """Runs inside the "Arena" workflow: engines and an online match on the emulator, driven by touch."""
 import chess, os, pathlib, re, subprocess, sys, time
 
-APP = 'com.chessheroz.offline'
+APP = 'com.obsidiangambit.chess'
+CODE = 'com.chessheroz.offline'
 ROOM = '/tmp/room.txt'
 LOOP = '//! LOOP\nfunction chooseMove(game) { while (true) { } }\n'
 SPY = '''//! SPY
@@ -88,7 +89,7 @@ def start(white='E0', black='LYRA1', me='E0', *extra):
 <map><string name="arena_white">{white}</string><string name="arena_black">{black}</string><string name="arena_me">{me}</string><string name="arena_name">AAKIB</string></map>
 ''')
     collect(); adb('logcat', '-c')
-    print(adb('shell', 'am', 'start', '-W', '-n', f'{APP}/.ArenaActivity', *extra).strip().splitlines()[-2:]); time.sleep(1 if extra else 4)
+    print(adb('shell', 'am', 'start', '-W', '-n', f'{APP}/{CODE}.ArenaActivity', *extra).strip().splitlines()[-2:]); time.sleep(1 if extra else 4)
 
 
 os.makedirs('shots', exist_ok=True)
@@ -155,7 +156,7 @@ path = ':'.join(['app/build/tmp/kotlin-classes/debug', 'app/build/tmp/kotlin-cla
 def partner_for(name, variable):
     """A player on another machine: the test class run as a program, over the real server."""
     if os.path.exists(ROOM): os.remove(ROOM)
-    run = subprocess.Popen(['java', '-cp', path, 'org.junit.runner.JUnitCore', f'{APP}.OnlinePartnerTest'], env={**os.environ, variable: ROOM}, stdout=open(f'shots/{name}.txt', 'w'), stderr=subprocess.STDOUT)
+    run = subprocess.Popen(['java', '-cp', path, 'org.junit.runner.JUnitCore', f'{CODE}.OnlinePartnerTest'], env={**os.environ, variable: ROOM}, stdout=open(f'shots/{name}.txt', 'w'), stderr=subprocess.STDOUT)
     end = time.time() + 60
     while not os.path.exists(ROOM) and time.time() < end and run.poll() is None: time.sleep(1)
     return run

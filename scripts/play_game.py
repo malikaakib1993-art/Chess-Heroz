@@ -7,7 +7,7 @@ against the rules by an independent library (python-chess). Also measures reply 
 import re, subprocess, sys, time
 import chess
 
-APP = 'com.chessheroz.offline'
+APP = 'com.obsidiangambit.chess'
 PREFS = 'shared_prefs/chess_heroz_preferences.xml'
 MOVES = int(sys.argv[1]) if len(sys.argv) > 1 else 25
 # Moves of a player who develops pieces and then takes what is offered; any legal move would do.
