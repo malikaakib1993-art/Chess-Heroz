@@ -101,20 +101,34 @@ internal object Openings {
         "VERESOV ATTACK" to "d2d4 d7d5 b1c3 g8f6 c1g5",
     ).map { (name, moves) -> Opening(name, moves.split(" ")) }
 
-    /** The most specific opening whose moves were all played, in order. */
-    fun find(played: List<String>): Opening? =
-        all.filter { it.moves.size <= played.size && played.subList(0, it.moves.size) == it.moves }.maxByOrNull { it.moves.size }
+    // Longest lines first: opening recognition is on the hot path after every half-move.
+    private val bySpecificity = all.sortedByDescending { it.moves.size }
+    private val uciPattern = Regex("[a-h][1-8][a-h][1-8][qrbn]?")
+
+    /** The most specific opening whose moves were all played, in order. Malformed input is ignored. */
+    fun find(played: List<String>): Opening? {
+        if (played.any { !uciPattern.matches(it) }) return null
+        return bySpecificity.firstOrNull { line ->
+            line.moves.size <= played.size && played.subList(0, line.moves.size) == line.moves
+        }
+    }
 
     /**
      * A book reply for the computer, or null outside the book. Lines the player has not unlocked
      * yet are favoured, so every opening in the collection can actually appear.
      */
     fun reply(played: List<String>, unlocked: Set<String>, random: Random = Random.Default): String? {
+        if (played.any { !uciPattern.matches(it) }) return null
         val lines = all.filter { it.moves.size > played.size && it.moves.subList(0, played.size) == played }
         if (lines.isEmpty()) return null
-        val weights = lines.map { if (it.name in unlocked) 1 else 4 }
-        var pick = random.nextInt(weights.sum())
-        lines.forEachIndexed { index, line -> pick -= weights[index]; if (pick < 0) return line.moves[played.size] }
+        // Several named variations can share the same next move. Pick among moves, not duplicate
+        // catalog rows, so adding another name cannot silently skew the engine's opening choice.
+        val choices = lines.groupBy { it.moves[played.size] }.map { (move, variants) ->
+            move to if (variants.any { it.name !in unlocked }) 4 else 1
+        }
+        val total = choices.sumOf { it.second }
+        var pick = random.nextInt(total)
+        choices.forEach { (move, weight) -> pick -= weight; if (pick < 0) return move }
         return null
     }
 
@@ -123,21 +137,42 @@ internal object Openings {
         ChessRules.apply(position, ChessRules.legal(position).first { ChessRules.uci(it) == name })
     }
 
-    /** The line in ordinary notation, such as "1. e4 e5  2. f4". */
+    /** The line in standard algebraic notation, such as "1. e4 e5  2. O-O". */
     fun notation(opening: Opening): String {
         var position = ChessRules.initial()
         val out = StringBuilder()
         opening.moves.forEachIndexed { index, name ->
-            val move = ChessRules.legal(position).first { ChessRules.uci(it) == name }
+            val legal = ChessRules.legal(position)
+            val move = legal.firstOrNull { ChessRules.uci(it) == name }
+                ?: throw IllegalArgumentException("Illegal opening move: $name")
             val piece = position.board[move.from].uppercaseChar()
             val capture = position.board[move.to] != ' ' || (piece == 'P' && move.to == position.ep && move.from % 8 != move.to % 8)
             if (index % 2 == 0) out.append(if (index > 0) "  " else "").append(index / 2 + 1).append(". ") else out.append(' ')
-            out.append(if (piece == 'P') (if (capture) name.take(1) else "") else piece.toString())
-            if (capture) out.append('x')
-            out.append(name.substring(2, 4))
-            if (move.promotion != ' ') out.append('=').append(move.promotion.uppercaseChar())
+            when {
+                piece == 'K' && move.to - move.from == 2 -> out.append("O-O")
+                piece == 'K' && move.from - move.to == 2 -> out.append("O-O-O")
+                else -> {
+                    if (piece != 'P') {
+                        out.append(piece)
+                        val rivals = legal.filter { it.from != move.from && it.to == move.to && position.board[it.from].uppercaseChar() == piece }
+                        if (rivals.isNotEmpty()) {
+                            val sameFile = rivals.any { it.from % 8 == move.from % 8 }
+                            val sameRank = rivals.any { it.from / 8 == move.from / 8 }
+                            when {
+                                !sameFile -> out.append(('a'.code + move.from % 8).toChar())
+                                !sameRank -> out.append(('8'.code - move.from / 8).toChar())
+                                else -> out.append(('a'.code + move.from % 8).toChar()).append(('8'.code - move.from / 8).toChar())
+                            }
+                        }
+                    } else if (capture) out.append(name.take(1))
+                    if (capture) out.append('x')
+                    out.append(name.substring(2, 4))
+                    if (move.promotion != ' ') out.append('=').append(move.promotion.uppercaseChar())
+                }
+            }
             position = ChessRules.apply(position, move)
-            if (ChessRules.inCheck(position)) out.append('+')
+            if (ChessRules.legal(position).isEmpty() && ChessRules.inCheck(position)) out.append('#')
+            else if (ChessRules.inCheck(position)) out.append('+')
         }
         return out.toString()
     }
