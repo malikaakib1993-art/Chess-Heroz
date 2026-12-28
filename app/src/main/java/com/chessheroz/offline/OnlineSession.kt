@@ -39,11 +39,14 @@ internal class RoomSeal(code: String) {
         return nonce + cipher.doFinal(text.toByteArray())
     }
 
-    fun open(data: ByteArray): String? = try {
+    fun open(data: ByteArray): String? {
+        if (data.size !in 28..20_028) return null
+        return try {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data, 0, 12))
         String(cipher.doFinal(data, 12, data.size - 12))
-    } catch (_: Exception) { null }
+        } catch (_: Exception) { null }
+    }
 }
 
 /**
