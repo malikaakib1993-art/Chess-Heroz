@@ -89,22 +89,34 @@ internal class OnlineMatch(val host: Boolean, private val me: Profile, private v
     /** Takes a line from the other phone and tells what it changed. Damaged or foreign lines are ignored. */
     fun receive(line: String): List<Event> {
         val f = line.split("|")
-        if (f.size != 14 || f[0] != VERSION || f[1] == id || !f[1].matches(Regex("[0-9a-f]{8}")) || (f[3] == "H") == host) return emptyList()
+        if (f.size != 14 || f[0] != VERSION || f[1] == id || !f[1].matches(Regex("[0-9a-f]{8}"))) return emptyList()
+        if (f[3] !in setOf("H", "G") || (f[3] == "H") == host || f[5] !in setOf("0", "1") || f[7] !in setOf("E", "P")) return emptyList()
         if (peerId.isNotEmpty() && f[1] != peerId) return emptyList()
         if (f[2].isNotEmpty() && f[2] != id) return listOf(Event(Kind.FULL))
-        val theirGame = f[4].toIntOrNull() ?: return emptyList()
-        val clock = f[10].toLongOrNull() ?: return emptyList()
-        val offer = f[12].toIntOrNull() ?: return emptyList()
-        val want = f[13].toIntOrNull() ?: return emptyList()
+        val theirGame = f[4].toIntOrNull()?.takeIf { it in 0..game + 1 } ?: return emptyList()
+        val clock = f[10].toLongOrNull()?.takeIf { it in 0..ChessClock.START } ?: return emptyList()
+        val offer = f[12].toIntOrNull()?.takeIf { it in -1..512 } ?: return emptyList()
+        val want = f[13].toIntOrNull()?.takeIf { it in 1..theirGame + 1 } ?: return emptyList()
+        if (f[11] !in setOf("", "RESIGN", "FLAG", "DRAW")) return emptyList()
+        val theirs = if (f[9].isEmpty()) emptyList() else f[9].split(" ")
+        if (theirs.size > 512 || theirs.any { !it.matches(Regex("[a-h][1-8][a-h][1-8][qrbn]?")) }) return emptyList()
+        if (theirGame == game + 1 && theirs.isNotEmpty()) return emptyList()
+        var verified = ChessRules.initial()
+        for (name in theirs) {
+            val legal = ChessRules.legal(verified).firstOrNull { ChessRules.uci(it) == name } ?: return emptyList()
+            verified = ChessRules.apply(verified, legal)
+        }
+        if (offer > theirs.size) return emptyList()
         val events = ArrayList<Event>()
-        val profile = Profile(PlayerEngines.cleanTitle(f[6]), f[7] == "E", (f[8].toIntOrNull() ?: Record.START).coerceIn(100, 4000))
+        val cleanName = PlayerEngines.cleanTitle(f[6])
+        if (cleanName.isEmpty()) return emptyList()
+        val profile = Profile(cleanName, f[7] == "E", (f[8].toIntOrNull() ?: return emptyList()).coerceIn(100, 4000))
         if (peer == null) { peerId = f[1]; events.add(Event(Kind.JOINED)) }
         peer = profile
         if (!host && theirGame == game + 1) { start(f[5] == "1"); events.add(Event(Kind.STARTED)) }
         if (theirGame == game) peerWanted = maxOf(peerWanted, want.coerceAtMost(game + 1))
         if (host && begin()) { events.add(Event(Kind.STARTED)); return events }
         if (game == 0 || theirGame != game) return events
-        val theirs = if (f[9].isEmpty()) emptyList() else f[9].split(" ")
         if (theirs.size == moves.size + 1 && !myTurn && theirs.subList(0, moves.size) == moves && add(theirs.last())) {
             events.add(Event(Kind.MOVE, theirs.last()))
         }

@@ -46,6 +46,16 @@ class OnlineTest {
         }
     }
 
+    @Test fun roomCodesValidateServerAndRejectInvalidCreation() {
+        assertEquals(0, RoomCode.server("A23456"))
+        assertEquals(1, RoomCode.server("B23456"))
+        assertEquals(2, RoomCode.server("C23456"))
+        for (server in -1..3) if (server !in 0..2) {
+            try { RoomCode.create(server, Random(1)); fail("server $server") } catch (_: IllegalArgumentException) { }
+        }
+        try { RoomCode.server("bad"); fail("invalid room code") } catch (_: IllegalArgumentException) { }
+    }
+
     @Test fun roomGameEvenWhenHalfTheMessagesAreLost() {
         for (seed in 0..5) {
             val r = Random(seed); val bus = Bus { it > 6 && r.nextBoolean() }
@@ -53,6 +63,17 @@ class OnlineTest {
             playAll(bus, a, b, "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1".split(" "))
             assertEquals(9, (a.events + b.events).count { it.kind == OnlineMatch.Kind.MOVE })
         }
+    }
+
+    @Test fun quickMatchLobbySeeksAreThrottledAndRetried() {
+        val bus = Bus()
+        val phone = bus.Phone("ANNA", null, true, 7)
+        phone.session.tick(0L)
+        phone.session.tick(1_000L)
+        phone.session.tick(2_999L)
+        assertEquals(1, bus.queue.count { it.second == OnlineSession.LOBBY })
+        phone.session.tick(3_000L)
+        assertEquals(2, bus.queue.count { it.second == OnlineSession.LOBBY })
     }
 
     @Test fun quickMatchPairsTwoAndLeavesTheThirdSearching() {
@@ -118,6 +139,25 @@ class OnlineTest {
             }
         }
         fun reply(s: Socket, data: ByteArray) = synchronized(s) { s.getOutputStream().write(data); s.getOutputStream().flush() }
+    }
+
+    @Test fun onlineMatchRejectsInvalidWireMetadataAndMoveHistory() {
+        fun receive(line: String) = OnlineMatch(true, Profile("HOST", false, 1500), Random(1)).receive(line)
+        val valid = "1|0123abcd||G|0|1|TEST|P|1500||1000||-1|1"
+        assertTrue(receive(valid).any { it.kind == OnlineMatch.Kind.JOINED })
+        assertTrue(receive(valid.replace("|G|", "|X|" )).isEmpty())
+        assertTrue(receive(valid.replace("|0|1|TEST|", "|0|2|TEST|" )).isEmpty())
+        assertTrue(receive(valid.replace("|TEST|P|", "|TEST|X|" )).isEmpty())
+        assertTrue(receive(valid.replace("||1000||", "||-1||" )).isEmpty())
+        assertTrue(receive(valid.replace("||1000||", "|e2e5|1000||" )).isEmpty())
+    }
+
+    @Test fun encryptedRoomPayloadsAreSizeBounded() {
+        val seal = RoomSeal("A23456")
+        assertNull(seal.open(ByteArray(27)))
+        assertNull(seal.open(ByteArray(20_029)))
+        val text = "x".repeat(20_000)
+        assertEquals(text, seal.open(seal.close(text)))
     }
 
     @Test fun realClientConnectsTalksAndReconnects() {

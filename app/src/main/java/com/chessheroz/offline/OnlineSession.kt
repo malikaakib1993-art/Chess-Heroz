@@ -20,10 +20,10 @@ internal interface Wire {
 /** Room codes: one letter for the server and five random characters without look-alikes. */
 internal object RoomCode {
     private const val LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-    fun create(server: Int, random: Random): String = "ABC"[server].toString() + (1..5).map { LETTERS[random.nextInt(LETTERS.length)] }.joinToString("")
+    fun create(server: Int, random: Random): String { require(server in 0..2); return "ABC"[server].toString() + (1..5).map { LETTERS[random.nextInt(LETTERS.length)] }.joinToString("") }
     fun clean(text: String): String? = text.uppercase().filter { it.isLetterOrDigit() }
         .takeIf { code -> code.length == 6 && code[0] in "ABC" && code.drop(1).all { it in LETTERS } }
-    fun server(code: String) = "ABC".indexOf(code[0])
+    fun server(code: String): Int { val clean = clean(code) ?: throw IllegalArgumentException("Invalid room code"); return "ABC".indexOf(clean[0]) }
 }
 
 /** Keeps strangers on the public server out of a room: only somebody with the code can read or write. */
@@ -39,11 +39,14 @@ internal class RoomSeal(code: String) {
         return nonce + cipher.doFinal(text.toByteArray())
     }
 
-    fun open(data: ByteArray): String? = try {
+    fun open(data: ByteArray): String? {
+        if (data.size !in 28..20_028) return null
+        return try {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data, 0, 12))
         String(cipher.doFinal(data, 12, data.size - 12))
-    } catch (_: Exception) { null }
+        } catch (_: Exception) { null }
+    }
 }
 
 /**
@@ -69,6 +72,7 @@ internal class OnlineSession(private val me: Profile, private val wire: Wire, jo
     var full = false
         private set
     private var pairedAt = 0L
+    private var lastSeekAt = Long.MIN_VALUE
     private var lastHeard = 0L
     /** Time left on this phone's clock, sent along with every message. */
     var myClock: () -> Long = { ChessClock.START }
@@ -85,9 +89,14 @@ internal class OnlineSession(private val me: Profile, private val wire: Wire, jo
     fun tick(now: Long) {
         if (!wire.connected) return
         if (match == null) {
-            if (quick) { wire.subscribe(LOBBY); wire.send(LOBBY, "SEEK $lobbyId".toByteArray()) }
-            else enter(if (hosting) RoomCode.create(wire.server, random) else code, hosting)
-        } else if (quick && match?.peer == null && now - pairedAt > PAIR_WAIT) match = null // the other one went away
+            if (quick) {
+                wire.subscribe(LOBBY)
+                if (lastSeekAt == Long.MIN_VALUE || now - lastSeekAt >= 3_000L) {
+                    wire.send(LOBBY, "SEEK $lobbyId".toByteArray())
+                    lastSeekAt = now
+                }
+            } else enter(if (hosting) RoomCode.create(wire.server, random) else code, hosting)
+        } else if (quick && match?.peer == null && now - pairedAt > PAIR_WAIT) { match = null; lastSeekAt = Long.MIN_VALUE } // the other one went away
         sync()
     }
 

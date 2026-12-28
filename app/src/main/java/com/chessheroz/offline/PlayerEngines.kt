@@ -21,11 +21,14 @@ internal object PlayerEngines {
     fun find(id: String): PlayerEngine? = all.firstOrNull { it.id == id }
 
     fun load(folder: File) {
-        all = folder.listFiles().orEmpty().filter { it.name.matches(Regex("E\\d{1,6}\\.js")) }
+        all = folder.listFiles().orEmpty()
+            .filter { it.isFile && it.name.matches(Regex("E\\d{1,6}\\.js")) && it.length() in 1..(MAX_CODE + 256).toLong() }
             .sortedBy { number(it.name) }.take(MAX_ENGINES).mapNotNull { file ->
                 val text = try { file.readText() } catch (_: IOException) { return@mapNotNull null }
-                val title = text.lineSequence().first().removePrefix("//! ").trim()
-                info(file.name.removeSuffix(".js"), cleanTitle(title), text.substringAfter('\n', ""))
+                val split = text.indexOf('\n')
+                if (split < 0 || text.length - split - 1 > MAX_CODE) return@mapNotNull null
+                val title = text.substring(0, split).removePrefix("//! ").trim()
+                info(file.name.removeSuffix(".js"), cleanTitle(title), text.substring(split + 1))
             }
     }
 
@@ -38,14 +41,29 @@ internal object PlayerEngines {
 
     /** Stores a new engine, or a new version of [id]; returns its id, or null if it cannot be stored. */
     fun save(folder: File, id: String?, title: String, code: String): String? {
-        if (id == null && all.size >= MAX_ENGINES || code.length > MAX_CODE) return null
-        val name = id ?: "E${(all.maxOfOrNull { number(it.id) } ?: -1) + 1}"
+        if (code.length > MAX_CODE || (id == null && all.size >= MAX_ENGINES)) return null
+        val name = if (id != null) {
+            if (!id.matches(Regex("E\\d{1,6}")) || find(id) == null || !File(folder, "$id.js").isFile) return null
+            id
+        } else {
+            try {
+                folder.mkdirs()
+                val counter = File(folder, ".next-id")
+                val nextOnDisk = folder.listFiles().orEmpty().mapNotNull { file ->
+                    Regex("^E(\\d{1,6})\\.js$").matchEntire(file.name)?.groupValues?.get(1)?.toIntOrNull()
+                }.maxOrNull()?.plus(1) ?: 0
+                val next = maxOf(counter.takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull() ?: 0, nextOnDisk)
+                if (next !in 0..999_999) return null
+                counter.writeText((next + 1).toString())
+                "E$next"
+            } catch (_: IOException) { return null }
+        }
         try {
             folder.mkdirs()
             val draft = File(folder, "$name.tmp")
             draft.writeText("//! ${cleanTitle(title)}\n$code")
-            if (!draft.renameTo(File(folder, "$name.js"))) return null
-        } catch (_: IOException) { return null }
+            if (!draft.renameTo(File(folder, "$name.js"))) { draft.delete(); return null }
+        } catch (_: IOException) { File(folder, "$name.tmp").delete(); return null }
         load(folder)
         return name
     }
@@ -63,7 +81,7 @@ internal object PlayerEngines {
     /** AI answers often wrap the code in Markdown fences or talk around it. */
     fun cleanCode(text: String): String {
         val plain = text.replace("\r\n", "\n").trim().removePrefix("\uFEFF")
-        val fenced = Regex("```[A-Za-z]*\\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(plain).map { it.groupValues[1] }.toList()
+        val fenced = Regex("```[^\\n]*\\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(plain).map { it.groupValues[1] }.toList()
         val code = fenced.firstOrNull { "chooseMove" in it } ?: plain
         return code.replace(Regex("(?m)^\\s*export\\s+(default\\s+)?(?=(async\\s+)?function|const|let|var|class)"), "").trim()
     }
@@ -95,7 +113,7 @@ internal object PlayerEngines {
     }
 
     /** Share of the clock for one move: about a fortieth, at most five seconds. */
-    fun moveTime(leftMs: Long): Long = (leftMs / 40).coerceIn(30L, 5_000L)
+    fun moveTime(leftMs: Long): Long = if (leftMs <= 0L) 0L else (leftMs / 40).coerceIn(30L, 5_000L)
 
     fun fen(p: Position): String {
         val rows = (0..7).joinToString("/") { r ->
