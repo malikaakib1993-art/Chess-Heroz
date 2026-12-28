@@ -133,8 +133,14 @@ for index, (name, wanted) in enumerate((('example engine', 'Works'), ('endless l
 start('E0', 'LYRA1')
 if tap('Start match'):
     shot('versus')
+    wait(r'opening (.+)', 60); time.sleep(.4); shot('opening')
     first = wait(r'move (4) ', 90); shot('match')
     check('engine plays LYRA', bool(first))
+    wait(r'move (8) ', 60)
+    times = {int(n): float(t) for t, n in re.findall(r'^\s*(\d+\.\d+).*?move (\d+) ', adb('logcat', '-d', '-v', 'epoch', '-s', 'Arena:I'), re.M)}
+    waits = [round(times[n] - times[n - 1], 2) for n in range(2, 9) if n in times and n - 1 in times]
+    check('the first moves are quick', len(waits) == 7 and max(waits) < 2.5, f'seconds per move {waits}')
+    names = re.findall(r'opening (.+)', log()); check('the opening is named', bool(names), str(names))
     moves = wait(r'move (1[4-9]|2\d) ', 150); shot('match-later')
     check('the match goes on', bool(moves), f'half-move {moves}')
 
