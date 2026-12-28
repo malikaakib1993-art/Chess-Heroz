@@ -1071,6 +1071,7 @@ private class ChessView : View(AppContextHolder.context) {
                     when (name) {
                         "PLAY NOW" -> context.startActivity(Intent(context, ArenaActivity::class.java).putExtra(ArenaActivity.PLAY, true))
                         "ENGINE ARENA" -> context.startActivity(Intent(context, ArenaActivity::class.java))
+                        "RANKING" -> context.startActivity(Intent(context, RankingActivity::class.java))
                         "CONTINUE" -> { screen = "BOARD"; clock.setSpeed(if (watching) watchSpeed else 1, SystemClock.uptimeMillis()); scheduleAiTurn() }
                         "PRACTICE" -> screen = "PRACTICE"
                         "PRACTICE_LEVEL_0" -> { difficulty = 0; savePreferences() }
@@ -1307,7 +1308,8 @@ private class ChessView : View(AppContextHolder.context) {
                 art.playButton(c, play, "PLAY", w, now, isPressed(play))
                 c.restore()
                 if (resumable) item("CONTINUE", "CONTINUE GAME", RectF(w * .20f, h * .698f, w * .80f, h * .752f), 1, false, .036f)
-                item("ENGINE ARENA", "ENGINE ARENA", RectF(w * .20f, h * .755f, w * .80f, h * .805f), 2, true, .034f)
+                item("ENGINE ARENA", "ENGINE ARENA", RectF(w * .05f, h * .755f, w * .49f, h * .805f), 2, true, .030f)
+                item("RANKING", "RANKING", RectF(w * .51f, h * .755f, w * .95f, h * .805f), 3, true, .030f)
                 listOf("PRACTICE", "TOURNAMENT", "COLLECTION", "SETTINGS").forEachIndexed { index, name ->
                     val x = w * (.045f + index * .235f)
                     val r = RectF(x, h * .825f, x + w * .205f, h * .825f + w * .25f)

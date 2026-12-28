@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Delete your Obsidian Gambit account</title><style>body{max-width:42rem;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui,sans-serif;color:#1d1512;background:#fff}h1,h2{line-height:1.25}button{font:inherit;padding:.7rem 1.1rem;margin:.3rem .4rem .3rem 0;border:1px solid #7a0f12;border-radius:.4rem;background:#7a0f12;color:#fff;cursor:pointer}button:focus-visible{outline:3px solid #e2a951}</style></head><body>
 <h1>Delete your Obsidian Gambit account</h1>
 <p>In the game: open ENGINE ARENA, then Account, then Delete account.</p>
-<p>Without the game: sign in here the way you do in the game, then delete. Your name, e-mail address, rating, crowns, openings, boards and results are removed from the server at once and cannot be brought back.</p>
+<p>Without the game: sign in here the way you do in the game, then delete. Your name, e-mail address, rating, crowns, openings, boards, results and lines in the weekly ranking are removed from the server at once and cannot be brought back.</p>
 <p id="buttons"><button id="google">Sign in with Google</button><button id="facebook">Sign in with Facebook</button></p>
 <p id="confirm" hidden><button id="delete">Delete my account for good</button><button id="keep">Keep it</button></p>
 <p id="note" role="status"></p>
@@ -25,7 +25,10 @@ at('facebook').onclick = () => enter(new firebase.auth.FacebookAuthProvider());
 at('keep').onclick = async () => { await firebase.auth().signOut(); steps(false); say('Nothing was deleted.'); };
 at('delete').onclick = async () => {
   const user = firebase.auth().currentUser;
-  try { await firebase.firestore().doc('players/' + user.uid).delete(); await user.delete(); steps(false); say('Your account and everything in it are deleted.'); }
+  try { const db = firebase.firestore(), mine = db.doc('players/' + user.uid), stored = await mine.get();
+    let weeks = []; try { weeks = JSON.parse(stored.get('data')).weeks || []; } catch (e) { /* nothing played for the ranking */ }
+    for (const week of weeks) await db.doc('weeks/' + week + '/scores/' + user.uid).delete();
+    await mine.delete(); await user.delete(); steps(false); say('Your account and everything in it are deleted.'); }
   catch (e) { say('Deleting did not work: ' + e.message); }
 };
 </script>
