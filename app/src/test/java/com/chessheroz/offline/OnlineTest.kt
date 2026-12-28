@@ -130,6 +130,14 @@ class OnlineTest {
         fun reply(s: Socket, data: ByteArray) = synchronized(s) { s.getOutputStream().write(data); s.getOutputStream().flush() }
     }
 
+    @Test fun encryptedRoomPayloadsAreSizeBounded() {
+        val seal = RoomSeal("A23456")
+        assertNull(seal.open(ByteArray(27)))
+        assertNull(seal.open(ByteArray(20_029)))
+        val text = "x".repeat(20_000)
+        assertEquals(text, seal.open(seal.close(text)))
+    }
+
     @Test fun realClientConnectsTalksAndReconnects() {
         val server = Server().apply { isDaemon = true; start() }
         val got = CopyOnWriteArrayList<String>()
