@@ -1891,7 +1891,7 @@ private class ChessView : View(AppContextHolder.context) {
             invalidate()
             val book = if (watching) openingLine.getOrNull(playedMoves.size)?.takeIf { openingLine.subList(0, playedMoves.size) == playedMoves } else Openings.reply(playedMoves, unlockedOpenings)
             val reply = book?.let { name -> ChessRules.legal(pos).firstOrNull { ChessRules.uci(it) == name } }
-            if (reply != null) answer(reply) else requestMove(idOf(pos.white)) { failedEngine = ""; answer(it) }
+            if (reply != null) answer(reply) else requestMove(idOf(pos.white), ::answer)
         }
         if (human(pos.white)) {
             // The player's clock starts when the last move has landed, or after the opening scene.
