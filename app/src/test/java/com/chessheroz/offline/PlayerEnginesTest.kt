@@ -24,6 +24,18 @@ class PlayerEnginesTest {
         assertEquals(PlayerEngines.MAX_ENGINES, PlayerEngines.all.size)
     }
 
+
+    @Test fun loadingSkipsMalformedAndOversizedEngineFiles() {
+        PlayerEngines.load(folder)
+        File(folder, "E1.js").writeText("valid engine\\nfunction chooseMove(g) { return g.legalMoves[0]; }")
+        File(folder, "E2.js").writeText("missing newline")
+        File(folder, "E3.js").writeText("too large\\n" + "x".repeat(PlayerEngines.MAX_CODE + 1))
+        File(folder, "notes.txt").writeText("not an engine")
+        PlayerEngines.load(folder)
+        assertEquals(listOf("E1"), PlayerEngines.all.map { it.id })
+        assertEquals("valid engine", PlayerEngines.all.single().title)
+    }
+
     @Test fun codeIsTakenOutOfAnAiAnswer() {
         assertEquals("function chooseMove(g) { return g.legalMoves[0]; }",
             PlayerEngines.cleanCode("Sure! Here it is:\r\n```javascript\r\nexport default function chooseMove(g) { return g.legalMoves[0]; }\r\n```\r\nHave fun"))
