@@ -33,6 +33,11 @@ for _ in $(seq 1 12); do adb shell input keyevent KEYCODE_HOME; sleep 1; adb she
 after=$(memory)
 echo "Leaving and reopening 12 times: $((before / 1024)) MB before, $((after / 1024)) MB after"
 [ "$after" -gt $((before + 60000)) ] && { echo "FAILED: memory grows with every visit"; failed=1; }
+# PLAY on the home screen opens the match screen.
+adb shell am force-stop $APP; adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 7
+adb shell input tap $((w / 2)) $((h * 62 / 100)); sleep 5
+adb exec-out screencap -p > shots/play.png
+if adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q ArenaActivity; then echo "PLAY opens the match screen"; else echo "FAILED: PLAY does not open the match screen"; failed=1; fi
 adb logcat -d -s AndroidRuntime:E ActivityManager:E | tee shots/errors.txt | tail -20
 grep -qE 'FATAL|ANR in' shots/errors.txt && failed=1
 exit $failed
