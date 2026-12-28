@@ -132,6 +132,9 @@ internal object Openings {
         return null
     }
 
+    /** Notation for a live, possibly unfinished game history. */
+    fun notation(played: List<String>): String = notation(Opening("MATCH", played))
+
     /** Position after the line, used for the preview board. */
     fun position(opening: Opening): Position = opening.moves.fold(ChessRules.initial()) { position, name ->
         ChessRules.apply(position, ChessRules.legal(position).first { ChessRules.uci(it) == name })

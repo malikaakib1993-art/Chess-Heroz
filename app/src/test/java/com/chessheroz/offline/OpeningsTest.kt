@@ -64,5 +64,10 @@ class OpeningsTest {
         assertEquals("1. Nf3 Nf6  2. Nc3 Nc6  3. Ng5 e6  4. Nce4", Openings.notation(line))
     }
 
+    @Test fun liveGameNotationSupportsAnUnfinishedPromotionLine() {
+        val played = moves("a2a4 b7b5 a4b5 a7a6 b5a6 b8c6 a6a7 c6b8 a7b8q")
+        assertEquals("1. a4 b5  2. axb5 a6  3. bxa6 Nc6  4. a7 Nb8  5. axb8=Q", Openings.notation(played))
+    }
+
     @Test fun noBookReplyOutsideTheBook() = assertNull(Openings.reply(moves("a2a3"), emptySet()))
 }
