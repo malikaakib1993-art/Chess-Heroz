@@ -3,7 +3,6 @@ package com.chessheroz.offline
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -31,6 +30,7 @@ internal class Effects(seed: Int = 7) {
     val active: Boolean get() = particles.isNotEmpty()
     /** Useful for keeping several independent effects within a predictable frame budget. */
     val particleCount: Int get() = particles.size
+    val capacity: Int get() = limit
 
     fun clear() {
         particles.clear()
