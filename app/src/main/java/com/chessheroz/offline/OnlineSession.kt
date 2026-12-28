@@ -72,6 +72,7 @@ internal class OnlineSession(private val me: Profile, private val wire: Wire, jo
     var full = false
         private set
     private var pairedAt = 0L
+    private var lastSeekAt = Long.MIN_VALUE
     private var lastHeard = 0L
     /** Time left on this phone's clock, sent along with every message. */
     var myClock: () -> Long = { ChessClock.START }
@@ -88,9 +89,14 @@ internal class OnlineSession(private val me: Profile, private val wire: Wire, jo
     fun tick(now: Long) {
         if (!wire.connected) return
         if (match == null) {
-            if (quick) { wire.subscribe(LOBBY); wire.send(LOBBY, "SEEK $lobbyId".toByteArray()) }
-            else enter(if (hosting) RoomCode.create(wire.server, random) else code, hosting)
-        } else if (quick && match?.peer == null && now - pairedAt > PAIR_WAIT) match = null // the other one went away
+            if (quick) {
+                wire.subscribe(LOBBY)
+                if (lastSeekAt == Long.MIN_VALUE || now - lastSeekAt >= 3_000L) {
+                    wire.send(LOBBY, "SEEK $lobbyId".toByteArray())
+                    lastSeekAt = now
+                }
+            } else enter(if (hosting) RoomCode.create(wire.server, random) else code, hosting)
+        } else if (quick && match?.peer == null && now - pairedAt > PAIR_WAIT) { match = null; lastSeekAt = Long.MIN_VALUE } // the other one went away
         sync()
     }
 
