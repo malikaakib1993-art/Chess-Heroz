@@ -524,8 +524,11 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
             cubicTo(x(bottomHalf), y(.35f), x(topHalf), y(.25f), x(topHalf), y(top)); close()
         })
         p.style = Paint.Style.FILL
-        p.color = 0x4d000000
-        c.drawOval(x(-.80f), y(.74f), x(.86f), y(1.08f), p)
+        p.shader = RadialGradient(cx, y(.90f), r * .92f,
+            intArrayOf(0x70000000, 0x39000000, 0x00000000),
+            floatArrayOf(0f, .62f, 1f), Shader.TileMode.CLAMP)
+        c.drawOval(x(-.86f), y(.72f), x(.88f), y(1.10f), p)
+        p.shader = null
         when (piece.uppercaseChar()) {
             'P' -> { column(.16f, -.08f, .42f); shape(rounded(.30f, -.12f, .02f)); ball(0f, -.38f, .30f) }
             'R' -> {
@@ -538,6 +541,13 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
                 })
                 p.color = if (lightSide) edge else GLOW
                 c.drawRoundRect(x(-.08f), y(.02f), x(.08f), y(.28f), r * .08f, r * .08f, p)
+                // Recessed merlons and a bright cap line make the rook read like a tower.
+                p.style = Paint.Style.STROKE; p.strokeWidth = r * .025f
+                p.color = withAlpha(if (lightSide) 0xfffff0c8.toInt() else 0xffffc36d.toInt(), .82f)
+                c.drawLine(x(-.50f), y(-.80f), x(.50f), y(-.80f), p)
+                p.color = withAlpha(edge, .9f)
+                c.drawLine(x(-.42f), y(-.48f), x(.42f), y(-.48f), p)
+                p.style = Paint.Style.FILL
             }
             'N' -> {
                 shape(Path().apply {
@@ -550,8 +560,15 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
                     cubicTo(x(.12f), y(.28f), x(.46f), y(.36f), x(.50f), y(.62f)); close()
                 })
                 p.color = edge; c.drawCircle(x(.17f), y(-.40f), r * .07f, p)
+                // A tiny muzzle glint and three layered mane strokes give the knight a sculpted profile.
+                p.color = withAlpha(if (lightSide) 0xffffffff.toInt() else 0xffffd9a0.toInt(), .78f)
+                c.drawCircle(x(.31f), y(-.31f), r * .025f, p)
                 p.style = Paint.Style.STROKE; p.strokeWidth = outline
                 for (i in 0..2) c.drawLine(x(-.44f + i * .05f), y(.16f - i * .24f), x(-.20f + i * .06f), y(.04f - i * .22f), p)
+                p.strokeWidth = r * .018f
+                p.color = withAlpha(if (lightSide) 0xfffff4d8.toInt() else 0xffffc16c.toInt(), .58f)
+                c.drawLine(x(-.38f), y(.12f), x(-.24f), y(-.16f), p)
+                c.drawLine(x(-.30f), y(.20f), x(-.12f), y(-.06f), p)
                 p.style = Paint.Style.FILL
             }
             'B' -> {
@@ -564,6 +581,10 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
                 ball(0f, -.90f, .12f)
                 p.color = edge; p.style = Paint.Style.STROKE; p.strokeWidth = r * .09f
                 c.drawLine(x(.02f), y(-.28f), x(.22f), y(-.54f), p)
+                // Fine engraved mitre seam and a warm tip highlight.
+                p.strokeWidth = r * .018f
+                p.color = withAlpha(if (lightSide) 0xffffffff.toInt() else 0xffffd58c.toInt(), .72f)
+                c.drawLine(x(-.10f), y(-.56f), x(.02f), y(-.73f), p)
                 p.style = Paint.Style.FILL
             }
             'Q' -> {
@@ -574,6 +595,11 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
                 })
                 shape(rounded(.40f, -.08f, .06f))
                 ball(-.70f, -.70f, .12f); ball(0f, -.90f, .13f); ball(.70f, -.70f, .12f)
+                // Raised crown band and a ruby-like centre setting.
+                p.style = Paint.Style.STROKE; p.strokeWidth = r * .025f
+                p.color = withAlpha(if (lightSide) 0xfffff0c8.toInt() else 0xffffc36d.toInt(), .82f)
+                c.drawArc(x(-.34f), y(-.34f), x(.34f), y(-.02f), 190f, 160f, false, p)
+                p.style = Paint.Style.FILL
                 gem(c, x(0f), y(-.30f), r * .12f)
             }
             'K' -> {
@@ -589,10 +615,34 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
                     lineTo(x(-.08f), y(-.92f)); lineTo(x(-.08f), y(-1.10f)); lineTo(x(.08f), y(-1.10f)); lineTo(x(.08f), y(-.92f))
                     lineTo(x(.24f), y(-.92f)); lineTo(x(.24f), y(-.76f)); lineTo(x(.08f), y(-.76f)); lineTo(x(.08f), y(-.60f)); close()
                 })
+                // Cross arm catches a narrow ivory highlight on its upper edge.
+                p.style = Paint.Style.STROKE; p.strokeWidth = r * .022f
+                p.color = withAlpha(if (lightSide) 0xffffffff.toInt() else 0xffffd38a.toInt(), .82f)
+                c.drawLine(x(-.18f), y(-.88f), x(.18f), y(-.88f), p)
+                p.style = Paint.Style.FILL
             }
         }
         shape(rounded(.60f, .56f, .74f))
         shape(rounded(.72f, .72f, .94f))
+        // Two concentric foot bands create a polished, weighted pedestal.
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = r * .025f
+        p.color = withAlpha(if (lightSide) 0xffffedc0.toInt() else 0xffffbd65.toInt(), .86f)
+        c.drawArc(x(-.68f), y(.70f), x(.68f), y(.91f), 5f, 170f, false, p)
+        p.strokeWidth = r * .016f
+        p.color = withAlpha(edge, .88f)
+        c.drawArc(x(-.70f), y(.76f), x(.70f), y(.96f), 8f, 164f, false, p)
+        p.style = Paint.Style.FILL
+        // A slim reflected strip gives the body a consistent studio-light source.
+        p.shader = LinearGradient(x(-.30f), y(-.35f), x(-.18f), y(.52f),
+            intArrayOf(0x00ffffff, withAlpha(if (lightSide) 0xffffffff.toInt() else 0xffffd9a0.toInt(), .34f), 0x00ffffff),
+            null, Shader.TileMode.CLAMP)
+        c.drawRoundRect(x(-.27f), y(-.30f), x(-.20f), y(.48f), r * .035f, r * .035f, p)
+        p.shader = null
+        // Small shoulder glints add a readable highlight at game-board scale.
+        p.color = withAlpha(if (lightSide) 0xffffffff.toInt() else 0xffffdca1.toInt(), .42f)
+        c.drawCircle(x(-.31f), y(.04f), r * .025f, p)
+        c.drawCircle(x(.31f), y(.04f), r * .025f, p)
     }
 
     // ---------------------------------------------------------------- board
@@ -607,6 +657,23 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         c.drawRect(outer.left, outer.top, outer.right, outer.bottom, p)
         p.strokeWidth = w * .0035f
         c.drawRect(r.left - w * .004f, r.top - w * .004f, r.right + w * .004f, r.bottom + w * .004f, p)
+        // A restrained bevel catches the arena light on the upper/left edges and
+        // deepens the lower/right edges, making the timber frame read as raised.
+        p.shader = null
+        p.strokeWidth = w * .003f
+        p.color = withAlpha(0xffffdf9b.toInt(), .48f)
+        c.drawLine(outer.left + w * .006f, outer.top + w * .006f, outer.right - w * .006f, outer.top + w * .006f, p)
+        c.drawLine(outer.left + w * .006f, outer.top + w * .006f, outer.left + w * .006f, outer.bottom - w * .006f, p)
+        p.color = withAlpha(0xff000000.toInt(), .58f)
+        c.drawLine(outer.left + w * .006f, outer.bottom - w * .006f, outer.right - w * .006f, outer.bottom - w * .006f, p)
+        c.drawLine(outer.right - w * .006f, outer.top + w * .006f, outer.right - w * .006f, outer.bottom - w * .006f, p)
+        p.style = Paint.Style.STROKE
+        // Two fine inset rails create a machined, layered frame.
+        p.strokeWidth = w * .0018f
+        p.color = withAlpha(0xffffd98a.toInt(), .58f)
+        c.drawRect(outer.left + m * .42f, outer.top + m * .42f, outer.right - m * .42f, outer.bottom - m * .42f, p)
+        p.color = withAlpha(0xff4b2815.toInt(), .92f)
+        c.drawRect(outer.left + m * .72f, outer.top + m * .72f, outer.right - m * .72f, outer.bottom - m * .72f, p)
         p.style = Paint.Style.FILL
         // Thorned gold corners
         for (sx in floatArrayOf(-1f, 1f)) for (sy in floatArrayOf(-1f, 1f)) {
@@ -623,6 +690,16 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         p.shader = null
         for (x in floatArrayOf(outer.left, outer.right)) { for (y in floatArrayOf(outer.top, outer.bottom)) gem(c, x, y, m * .62f); gem(c, x, outer.centerY(), m * .72f) }
         gem(c, outer.centerX(), outer.top, m * 1.0f); gem(c, outer.centerX(), outer.bottom, m * .8f)
+        // Small brass rivets punctuate the four corners and the middle of each rail.
+        p.color = withAlpha(0xffffd98a.toInt(), .82f)
+        for (sx in floatArrayOf(-1f, 1f)) for (sy in floatArrayOf(-1f, 1f)) {
+            val rx = if (sx < 0f) outer.left + m * .34f else outer.right - m * .34f
+            val ry = if (sy < 0f) outer.top + m * .34f else outer.bottom - m * .34f
+            c.drawCircle(rx, ry, m * .10f, p)
+            p.color = withAlpha(0xff4b2815.toInt(), .8f)
+            c.drawCircle(rx + m * .025f, ry + m * .025f, m * .035f, p)
+            p.color = withAlpha(0xffffd98a.toInt(), .82f)
+        }
     }
 
     fun square(c: Canvas, x: Float, y: Float, cell: Float, base: Int, light: Boolean) {
@@ -631,6 +708,16 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
         p.alpha = 255; p.shader = LinearGradient(x, y, x + cell, y + cell, top, base, Shader.TileMode.CLAMP)
         c.drawRect(x, y, x + cell, y + cell, p)
         p.shader = null
+        // Fine opposing bevels make every square feel like a finished wood tile.
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = cell * .009f
+        p.color = withAlpha(0xffffe6b8.toInt(), if (light) .20f else .11f)
+        c.drawLine(x + cell * .025f, y + cell * .025f, x + cell * .975f, y + cell * .025f, p)
+        c.drawLine(x + cell * .025f, y + cell * .025f, x + cell * .025f, y + cell * .975f, p)
+        p.color = withAlpha(0xff090403.toInt(), if (light) .12f else .24f)
+        c.drawLine(x + cell * .025f, y + cell * .975f, x + cell * .975f, y + cell * .975f, p)
+        c.drawLine(x + cell * .975f, y + cell * .025f, x + cell * .975f, y + cell * .975f, p)
+        p.style = Paint.Style.FILL
     }
 
     private var boardBitmap: Bitmap? = null
@@ -653,6 +740,18 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
             }
         }
         boardBitmap?.let { c.drawBitmap(it, x, y, bitmapPaint) }
+        // Soft amber light falls across the centre of the mahogany playing surface.
+        p.style = Paint.Style.FILL
+        p.shader = RadialGradient(x + size * .48f, y + size * .43f, size * .72f,
+            intArrayOf(withAlpha(0xffffd08a.toInt(), .075f), withAlpha(0xffffa34a.toInt(), .025f), 0x00000000),
+            floatArrayOf(0f, .58f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(x, y, x + size, y + size, p)
+        p.shader = null
+        // A restrained edge vignette gives the board a little more visual depth.
+        p.shader = LinearGradient(x, y, x + size, y + size,
+            withAlpha(0xff120704.toInt(), .13f), 0x00000000, Shader.TileMode.CLAMP)
+        c.drawRect(x, y, x + size, y + size, p)
+        p.shader = null
     }
 
     /** Fine marble cracks and a bevel; kept inside the square. */
@@ -672,6 +771,16 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
                     x + (start + drift * .35f) * cell, y + .97f * cell)
             }, p)
         }
+        // Short cross-grain glints keep the timber from reading as a flat striped texture.
+        repeat(3) {
+            val yy = .18f + random.nextFloat() * .66f
+            val xx = .10f + random.nextFloat() * .42f
+            val length = .12f + random.nextFloat() * .24f
+            p.strokeWidth = cell * .003f
+            p.color = withAlpha(if (light) 0xffffe6bd.toInt() else 0xffffc17b.toInt(), .07f)
+            c.drawLine(x + xx * cell, y + yy * cell,
+                x + (xx + length) * cell, y + (yy + .006f) * cell, p)
+        }
         // Occasional darker grain gives each square a natural, restrained timber variation.
         repeat(2) {
             val start = .12f + random.nextFloat() * .76f
@@ -683,6 +792,16 @@ internal class GothicArt(private val resources: android.content.res.Resources) {
                     x + (start - .018f) * cell, y + .70f * cell,
                     x + start * cell, y + .92f * cell)
             }, p)
+        }
+        // Tiny paired grain arcs suggest natural knots without cluttering the squares.
+        if (random.nextFloat() > .58f) {
+            val kx = x + (.25f + random.nextFloat() * .5f) * cell
+            val ky = y + (.25f + random.nextFloat() * .5f) * cell
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = cell * .0025f
+            p.color = withAlpha(if (light) 0xff80502f.toInt() else 0xffffc27c.toInt(), .10f)
+            c.drawOval(kx - cell * .055f, ky - cell * .025f, kx + cell * .055f, ky + cell * .025f, p)
+            c.drawOval(kx - cell * .035f, ky - cell * .014f, kx + cell * .035f, ky + cell * .014f, p)
         }
         p.strokeWidth = cell * .012f; p.color = if (light) 0x40ffc0a0 else 0x33b05a40
         c.drawRect(x + cell * .01f, y + cell * .01f, x + cell * .99f, y + cell * .99f, p)
